@@ -301,6 +301,14 @@ export interface AiVerdict {
 export const AI_REASON_MAX = 100
 
 /**
+ * Texte de mail à placer entre <message> et </message> dans une consigne : toute balise `message` imitée dans le texte
+ * (casse et espaces quelconques, attributs compris) est neutralisée, pour qu'il ne puisse pas sortir de son cadre.
+ */
+export function asData(text: string): string {
+  return text.replace(/<\s*\/?\s*message\b[^>]*>/gi, '[message]')
+}
+
+/**
  * Réponse de l'IA validée par le code : un objet JSON `{ "expectsReply": booléen, "reason": chaîne }` et rien d'autre.
  * Tolère une clôture Markdown ou un raisonnement `<think>` autour ; tout autre écart → `null` (avis ignoré).
  * La raison est ramenée à une ligne de 100 caractères au plus, sans caractères de contrôle.

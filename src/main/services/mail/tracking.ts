@@ -320,10 +320,9 @@ async function askAi(m: R.RuleMessage, ccOnly: boolean): Promise<R.AiVerdict | n
   const d = api.usesMailApi(m.accountId) ? await api.messageBody(m.accountId, m.folder, m.uid) : await imapMessageText(m.accountId, m.folder, m.uid, IMAP_AI_MAX_BYTES)
   if (!d) return null
   const body = (d.html ? htmlToText(d.body) : d.body.trim()).slice(0, AI_BODY_MAX)
-  const neutral = (x: string): string => x.replace(/<\s*\/?\s*message\s*>/gi, '[message]')
   const user =
     `${tAi.expectsRole(ccOnly)}\n<message>\n` +
-    neutral(`From: ${d.from.map(label).join(', ')}\nSubject: ${d.subject}\n\n${body}`) +
+    R.asData(`From: ${d.from.map(label).join(', ')}\nSubject: ${d.subject}\n\n${body}`) +
     `\n</message>`
   const out = await completeChat(tAi.expectsSystem, user, AI_SCHEMA)
   const verdict = R.parseAiVerdict(out)

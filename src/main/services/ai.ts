@@ -5,6 +5,7 @@ import { ikRequest } from './infomaniak/api'
 import { infomaniakToken } from './infomaniak/token'
 import { intlLocale } from '@shared/i18n'
 import { t } from './i18n-ai'
+import { asData } from './mail/replyRules'
 
 /**
  * Assistant IA : résumer un message, proposer une réponse, retravailler un brouillon.
@@ -54,7 +55,8 @@ function buildMessages(r: AiRequest): ChatMessage[] {
       task = `${t.formal}${extra}\n\n---\n${text}`
       break
     case 'followup':
-      task = `${t.followup}${extra}\n\n${t.sentMessage}\n${clip(r.context ?? r.text)}`
+      // Le message (et l'historique cité des autres qu'il contient) est une donnée encadrée, jamais une consigne
+      task = `${t.followup}${extra}\n\n${t.dataRule}\n\n${t.sentMessage}\n<message>\n${asData(clip(r.context ?? r.text))}\n</message>`
       break
     case 'translate':
       task = `${t.translate(r.language?.trim() || t.defaultLanguage)}${extra}\n\n---\n${text}`
