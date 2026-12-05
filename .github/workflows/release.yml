@@ -1,0 +1,84 @@
+# Publication d'une version : poussez un tag « vX.Y.Z » identique à la version de package.json.
+# 1. crée UNE release en brouillon pour le tag (sinon les deux jobs en créent chacun une, en même temps) ;
+# 2. construit macOS (.dmg arm64 + x64, signature ad hoc) et Windows (NSIS x64 + arm64), qui y ajoutent leurs fichiers ;
+# 3. publie la release. electron-updater (Windows) et la vérification macOS ne lisent que les releases publiées.
+name: Publication
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Brouillon de release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Créer la release en brouillon
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "${GITHUB_REF_NAME#v}" --generate-notes
+
+  build:
+    name: ${{ matrix.name }}
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            target: --mac
+          - name: Windows
+            os: windows-latest
+            target: --win
+    steps:
+      - uses: actions/checkout@v6 # v6.0.3+ : nécessaire pour un dépôt SHA-256
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Vérifier que le tag correspond à package.json
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Le tag $GITHUB_REF_NAME ne correspond pas à la version v$version de package.json"
+            exit 1
+          fi
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      - run: npx electron-vite build
+
+      - name: Construire et publier
+        run: npx electron-builder ${{ matrix.target }} --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Pas de certificat : pas de recherche d'identité de signature dans le trousseau du runner
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+  publish:
+    name: Publier
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publier la release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest

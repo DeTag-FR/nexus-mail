@@ -1,0 +1,237 @@
+.app {
+  display: flex;
+  height: 100%;
+}
+
+/* Barre des modules */
+.rail {
+  width: 72px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 12px;
+  background: var(--bg-sidebar);
+  backdrop-filter: blur(20px);
+  border-right: 1px solid var(--border);
+}
+/* macOS : les boutons de fenêtre (fermer / réduire / agrandir), plus grands depuis macOS 26, tiennent dans la barre */
+.rail.mac {
+  width: 84px;
+}
+.rail-item {
+  position: relative;
+  width: 58px;
+  padding: 8px 0 6px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.rail-item:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.rail-item.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.rail-label {
+  font-size: 10.5px;
+  font-weight: 550;
+}
+.rail-badge {
+  position: absolute;
+  top: 3px;
+  right: 7px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.module-host {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: var(--bg);
+  position: relative;
+}
+
+/* Disposition commune aux modules : panneau latéral + contenu */
+.pane-layout {
+  display: flex;
+  height: 100%;
+}
+.pane-side {
+  width: var(--pane-side-w, 240px);
+  flex-shrink: 0;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.pane-header {
+  height: var(--titlebar-h);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+/* En-tête qui touche le bord droit de la fenêtre : laisse la place aux boutons natifs (Windows / Linux, --window-controls-w) */
+.pane-header.window-edge {
+  padding-right: calc(12px + var(--window-controls-w));
+}
+.pane-header h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+.pane-scroll {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+}
+.side-section {
+  padding: 10px 8px 4px;
+}
+.side-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-faint);
+}
+.side-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.side-item:hover {
+  background: var(--bg-hover);
+}
+.side-item.active {
+  background: var(--bg-active);
+  font-weight: 550;
+}
+.side-item .count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.side-item svg {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.side-item.drop-target {
+  background: var(--accent-soft);
+  outline: 1px dashed var(--accent);
+}
+
+/* Palette de commandes */
+.palette {
+  overflow: hidden;
+}
+.palette-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 15px;
+}
+.palette-list {
+  max-height: 380px;
+  overflow: auto;
+  padding: 6px;
+}
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  text-align: left;
+}
+.palette-item.sel {
+  background: var(--accent-soft);
+}
+
+/* Séparateur de colonnes (Resizer de @/ui) : poignée large de 7 px posée sur la bordure, sans prendre de place */
+.resizer {
+  position: relative;
+  flex: 0 0 0;
+  width: 0;
+  z-index: 5;
+  cursor: col-resize;
+}
+.resizer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 7px;
+  cursor: col-resize;
+}
+.resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: transparent;
+  transition: background 0.15s;
+}
+.resizer:hover::after,
+.resizer.dragging::after {
+  background: var(--accent);
+}
+body.resizing,
+body.resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+/* Pendant le glisser, les iframes (lecture des mails) ne doivent pas capturer la souris */
+body.resizing iframe {
+  pointer-events: none;
+}
+
+/* Fenêtre « message » (shell/MessageWindow.tsx) sur macOS : les boutons de la fenêtre sont dans la barre d'outils du lecteur
+   (trafficLightPosition de main/windows.ts) ; même retrait que la barre des modules (.rail.mac) */
+html.message-window.mac .mail-reader > .pane-header {
+  padding-left: 84px;
+}

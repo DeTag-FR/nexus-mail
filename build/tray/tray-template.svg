@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="262 262 500 500">
+  <!-- Icône de la barre des menus macOS (image « template » : noir + transparence, macOS l'adapte au thème) -->
+  <path d="M356 684 V340 L668 684 V340" fill="none" stroke="#000" stroke-width="74" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="356" cy="684" r="60"/><circle cx="668" cy="340" r="60"/><circle cx="356" cy="340" r="60"/><circle cx="668" cy="684" r="60"/>
+</svg>

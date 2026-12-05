@@ -1,0 +1,47 @@
+{
+  "name": "nexus-mail",
+  "productName": "Nexus",
+  "version": "0.1.1",
+  "description": "Client mail, contacts et calendriers modulaire (IMAP/SMTP, CalDAV, CardDAV, API Infomaniak)",
+  "main": "./out/main/index.js",
+  "author": "David",
+  "license": "SEE LICENSE IN LICENSE",
+  "private": true,
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test:dav": "node tests/run-dav.mjs",
+    "dist:mac": "electron-vite build && electron-builder --mac && node scripts/clean-mac-apps.mjs",
+    "dist:win": "electron-vite build && electron-builder --win",
+    "postinstall": "electron-builder install-app-deps && node scripts/sign-dev-electron.mjs"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "ical.js": "^2.2.1",
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.2",
+    "nodemailer": "^10.6.3",
+    "tsdav": "^2.5.2"
+  },
+  "devDependencies": {
+    "@types/mailparser": "^3.9.0",
+    "@types/node": "^26.6.11",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "date-fns": "^4.4.0",
+    "dompurify": "^3.5.1",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "lucide-react": "^1.87.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "zustand": "^5.1.0"
+  }
+}

@@ -1,0 +1,61 @@
+/* Fenêtres « Lien court » et « SwissTransfer » (ouvertes depuis le compositeur ou la palette ⌘K) */
+.tool-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-hover);
+}
+.tool-result a {
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 500;
+}
+.tool-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.tool-row:hover {
+  background: var(--bg-hover);
+}
+.st-files {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow: auto;
+}
+.st-files > .btn {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.st-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+.st-progress > div {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+.st-options {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.st-options .row > .field {
+  flex: 1;
+}
