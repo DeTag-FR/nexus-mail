@@ -86,9 +86,12 @@ Updates are announced in the app and downloaded from this page (the same step ap
 
 ## Getting started
 
-1. In the Infomaniak Manager, [create an API token](https://manager.infomaniak.com/v3/ng/accounts/token/list) with no expiry and these scopes:
-   - `workspace:mail`, `workspace:calendar`, `contacts`, `mail`, `user_info`
-   - `kchat` if you use kChat, `drive` if you use kDrive
+1. In the Infomaniak Manager, [create an API token](https://manager.infomaniak.com/v3/ng/accounts/token/list) with no expiry. Ticking « All » covers everything; otherwise tick these scopes:
+   - required: `user_info`, `workspace:mail`
+   - mail settings, calendars and contacts: `user_password`, `mail`, `workspace:contact`, `workspace:calendar`
+   - optional, per feature: `drive` (kDrive), `kchat` (kChat), `ai-tools` (Assistant), `chk` (chk.me short links)
+
+   Nexus checks each access when you paste the token and tells you which ones are missing.
 2. Open Nexus, choose **Infomaniak account** and paste the token.
 3. Untick the mailboxes you don't want, then confirm. Each mailbox becomes an account in Nexus. Calendars and contacts are attached to your main mailbox.
 

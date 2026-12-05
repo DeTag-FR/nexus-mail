@@ -107,7 +107,7 @@ const ACCESS_CHECKS: { feature: IkAccessFeature; required: boolean; url: string;
   { feature: 'kdrive', required: false, url: 'https://api.kdrive.infomaniak.com/2/drive/users/current/drives?per_page=1', scope: 'drive' },
   { feature: 'kchat', required: false, url: 'https://kchat.infomaniak.com/api/v4/users/me/servers', scope: 'kchat' },
   { feature: 'ai', required: false, url: 'https://api.infomaniak.com/1/ai', scope: 'ai-tools' },
-  { feature: 'shortLinks', required: false, url: 'https://api.infomaniak.com/2/url-shortener/quota', scope: 'url_shortener' }
+  { feature: 'shortLinks', required: false, url: 'https://api.infomaniak.com/2/url-shortener/quota', scope: 'chk' }
 ]
 
 async function checkOne(token: string, c: (typeof ACCESS_CHECKS)[number]): Promise<IkAccessCheck> {
