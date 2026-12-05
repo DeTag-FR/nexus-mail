@@ -18,7 +18,8 @@ export function defaultSettings(): AppSettings {
       notifications: true,
       pollIntervalSec: 120,
       threading: true,
-      deleteInvitesAfterReply: true
+      deleteInvitesAfterReply: true,
+      quotedHistory: 'collapsed'
     },
     calendar: {
       weekStartsOn: 1,

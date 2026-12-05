@@ -25,9 +25,10 @@ import { messageForAi, useAiEnabled } from './ai'
 import { addressMenu, quickAddContact, useContactIndex, useContactIndexLoader, useKnownContact } from './contactsLookup'
 import { conversationOf, findSpecial, mkey, parseKey, useMail } from './store'
 import { ThreadReader } from './ThreadReader'
+import { FORWARD_PREFIX } from './threads'
 import { openMovePicker } from './MovePicker'
 import { useMessageActions } from './actions'
-import { plainToHtml, readerDocument, sanitizeForReading } from './sanitize'
+import { plainMessageHtml, readerDocument, sanitizeForReading } from './sanitize'
 import { InviteCard } from './InviteCard'
 import { t as tm } from './i18n'
 import { t } from './i18n-reader'
@@ -111,21 +112,50 @@ function MessageFrame({ message }: { message: MessageDetail }) {
   const ref = useRef<HTMLIFrameElement>(null)
   const dark = document.documentElement.dataset.theme === 'dark'
   const isHtml = !!message.html
+  const quotedHistory = settings.mail.quotedHistory ?? 'collapsed'
 
   useEffect(() => setAllowRemote(autoRemote), [message.uid, autoRemote])
 
   const { doc, blocked } = useMemo(() => {
+    const history = { mode: quotedHistory, label: t.quotedHistoryToggle, forward: FORWARD_PREFIX.test(message.subject) }
     if (message.html) {
-      const r = sanitizeForReading(message.html, allowRemote)
+      const r = sanitizeForReading(message.html, allowRemote, history)
       return { doc: readerDocument(r.html, dark, false, allowRemote), blocked: r.blocked }
     }
-    return { doc: readerDocument(plainToHtml(message.text ?? ''), dark, true), blocked: 0 }
-  }, [message, allowRemote, dark])
+    return { doc: readerDocument(plainMessageHtml(message.text ?? '', history), dark, true), blocked: 0 }
+  }, [message, allowRemote, dark, quotedHistory])
 
+  /**
+   * Hauteur de l'iframe = hauteur du contenu. Mesurée iframe réduite à 0 (sinon scrollHeight ne descend jamais sous la hauteur
+   * actuelle : l'historique replié laisserait un blanc), le cadre gardant sa place pendant la mesure (pas de saut du défilement)
+   * et sans barre de défilement verticale (qui réduirait la largeur, donc fausserait la hauteur).
+   */
   const measure = (): void => {
-    const d = ref.current?.contentDocument
-    if (d?.documentElement) setHeight(Math.max(120, d.documentElement.scrollHeight + 8))
+    const frame = ref.current
+    const d = frame?.contentDocument
+    const box = frame?.parentElement
+    const root = d?.documentElement
+    if (!frame || !box || !root) return
+    box.style.minHeight = `${box.offsetHeight}px`
+    const overflow = root.style.overflowY
+    root.style.overflowY = 'hidden'
+    frame.style.height = '0px'
+    const next = Math.max(120, root.scrollHeight + 8)
+    frame.style.height = `${next}px`
+    root.style.overflowY = overflow
+    box.style.minHeight = ''
+    setHeight(next)
   }
+  // Chargements d'images groupés : une seule mesure par trame
+  const pending = useRef(0)
+  const measureSoon = (): void => {
+    if (pending.current) return
+    pending.current = requestAnimationFrame(() => {
+      pending.current = 0
+      measure()
+    })
+  }
+  useEffect(() => () => cancelAnimationFrame(pending.current), [])
 
   return (
     <>
@@ -149,7 +179,9 @@ function MessageFrame({ message }: { message: MessageDetail }) {
             measure()
             // Les images se chargent après coup : on remesure
             const d = ref.current?.contentDocument
-            d?.querySelectorAll('img').forEach((img) => img.addEventListener('load', measure))
+            d?.querySelectorAll('img').forEach((img) => img.addEventListener('load', measureSoon))
+            // Historique cité déplié / replié (<details>, sans script dans l'iframe) : « toggle » ne remonte pas, capture
+            d?.addEventListener('toggle', measure, true)
             setTimeout(measure, 300)
           }}
         />

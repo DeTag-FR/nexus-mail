@@ -162,6 +162,17 @@ function GeneralSection() {
           </div>
           <div className="settings-row">
             <span>
+              {t.quotedHistory}
+              <div className="faint" style={{ fontSize: 12 }}>{t.quotedHistoryHint}</div>
+            </span>
+            <Segmented
+              value={s.mail.quotedHistory}
+              onChange={(quotedHistory) => update({ mail: { quotedHistory } })}
+              options={[{ value: 'collapsed', label: t.quotedCollapsed }, { value: 'expanded', label: t.quotedExpanded }, { value: 'hidden', label: t.quotedHidden }]}
+            />
+          </div>
+          <div className="settings-row">
+            <span>
               {t.trashInvites}
               <div className="faint" style={{ fontSize: 12 }}>{t.trashInvitesHint}</div>
             </span>
