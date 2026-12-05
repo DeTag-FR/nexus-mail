@@ -102,6 +102,8 @@ export interface ConnectionTestResult {
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 export type CalendarViewMode = 'day' | 'week' | 'month' | 'agenda'
+/** Historique cité en fin de message : replié derrière un bouton « ••• », affiché ou masqué */
+export type QuotedHistoryMode = 'collapsed' | 'expanded' | 'hidden'
 
 export interface AppSettings {
   /** Langue de l'interface (« system » : celle du système si elle est prise en charge, sinon l'anglais) */
@@ -123,6 +125,8 @@ export interface AppSettings {
     threading: boolean
     /** Invitation : mettre le mail à la corbeille après Accepter / Peut-être / Refuser ou une annulation reportée */
     deleteInvitesAfterReply: boolean
+    /** Historique cité en fin de message dans le lecteur */
+    quotedHistory: QuotedHistoryMode
   }
   calendar: {
     weekStartsOn: 0 | 1

@@ -5,6 +5,7 @@ import { locale } from '@/core/format'
 import { toast, useApp } from '@/core/store'
 import { isMessageWindow, navigateMain } from '@/core/window'
 import { htmlToText } from '@/modules/mail/ai'
+import { QUOTE_HEADER } from '@/modules/mail/quotes'
 import { SUMMARY_QUESTION, useAssistant } from './store'
 import { t } from './i18n'
 
@@ -14,10 +15,6 @@ import { t } from './i18n'
  */
 
 const MAX_MAIL_MESSAGES = 15
-
-/** En-têtes de citation et de transfert (fr, de, it, en) */
-const QUOTE_HEADER =
-  /^\s*(Le .{3,200} a écrit\s*:|On .{3,200} wrote\s*:|Am .{3,200} schrieb .{0,200}:|Il .{3,200} ha scritto\s*:|-{3,}\s*(Message d’origine|Original Message|Message transféré|Ursprüngliche Nachricht|Weitergeleitete Nachricht|Messaggio originale|Messaggio inoltrato|Forwarded message))/i
 
 /** Corps d'un mail sans la citation des messages précédents (déjà présents dans la conversation) */
 function withoutQuote(text: string): string {

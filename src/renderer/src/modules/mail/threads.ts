@@ -42,8 +42,8 @@ const isReplySubject = (s: string): boolean => PREFIX.test(s)
 const NO_SUBJECT = new Set(['(sans objet)', '(kein betreff)', '(ohne betreff)', '(nessun oggetto)', '(senza oggetto)', '(no subject)'])
 export const isNoSubject = (s: string): boolean => NO_SUBJECT.has(s.trim().toLowerCase())
 
-/** En-têtes de citation et de transfert dans les quatre langues (début de la partie citée d'un message en cours de rédaction) */
-export const QUOTE_HEADER_ANY = /(?:^|\n)\s*(?:Le .{3,200} a écrit\s*:|On .{3,200} wrote\s*:|Am .{3,200} schrieb .{0,200}:|Il .{3,200} ha scritto\s*:|-{3,}\s*(?:Message transféré|Weitergeleitete Nachricht|Messaggio inoltrato|Forwarded message))/i
+/** En-têtes de citation et de transfert (fr, de, it, en) : définis avec la détection de l'historique cité */
+export { QUOTE_HEADER_ANY } from './quotes'
 
 /** Au moins ce nombre de messages précédents pour les regrouper derrière une barre (une seule ligne ne gagne rien) */
 export const MIN_EARLIER_FOLD = 2
