@@ -327,6 +327,22 @@ export function parseAiVerdict(out: string): AiVerdict | null {
   return { expectsReply: o.expectsReply, reason: reason.length > AI_REASON_MAX ? `${reason.slice(0, AI_REASON_MAX - 1)}…` : reason }
 }
 
+/** Forme d'une réponse de l'IA, sans son contenu (diagnostic) : longueur, bornes, clés et types si c'est du JSON */
+export function describeAiOutput(out: string): string {
+  const x = out.trim()
+  let shape = 'non-JSON'
+  try {
+    const v = JSON.parse(x) as unknown
+    shape =
+      v && typeof v === 'object' && !Array.isArray(v)
+        ? `{${Object.entries(v as Record<string, unknown>).map(([k, val]) => `${k.slice(0, 30)}:${typeof val}`).join(',')}}`
+        : `JSON ${Array.isArray(v) ? 'array' : typeof v}`
+  } catch {
+    /* pas du JSON pur */
+  }
+  return `${x.length} car., début ${JSON.stringify(x.slice(0, 1))}, fin ${JSON.stringify(x.slice(-1))}, ${shape}`
+}
+
 // ───────────────────────────── État local ─────────────────────────────
 
 /** Entrée de l'état local (`reply-tracking.json`), clé `compte|Message-ID` */

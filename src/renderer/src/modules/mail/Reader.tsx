@@ -30,6 +30,7 @@ import { openMovePicker } from './MovePicker'
 import { useMessageActions } from './actions'
 import { plainMessageHtml, readerDocument, sanitizeForReading } from './sanitize'
 import { InviteCard } from './InviteCard'
+import { TrackCard } from './TrackCard'
 import { t as tm } from './i18n'
 import { t } from './i18n-reader'
 import { common } from '@/core/i18n'
@@ -226,6 +227,7 @@ export function MessageView({ message, subject, compact, summary, onCloseSummary
           <AddressLine label={tm.bcc} list={message.bcc} />
         </div>
       </div>
+      {!compact && <TrackCard messageKey={mkey(message)} />}
       {summary && (
         <div className="mail-ai-summary">
           <div className="row" style={{ gap: 6 }}>

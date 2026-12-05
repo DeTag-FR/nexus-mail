@@ -37,6 +37,13 @@ const HEADER_BUDGET = 40
 const AI_BUDGET = 10
 const AI_MAX_TRIES = 2
 const AI_BODY_MAX = 4000
+/** Schéma imposé au modèle quand le fournisseur le permet (Ollama `format`) ; la réponse reste validée par le code */
+const AI_SCHEMA = {
+  type: 'object',
+  properties: { expectsReply: { type: 'boolean' }, reason: { type: 'string', maxLength: R.AI_REASON_MAX } },
+  required: ['expectsReply', 'reason'],
+  additionalProperties: false
+}
 /** IMAP : au-delà, le message n'est pas téléchargé pour l'IA (source complète, pièces jointes comprises) */
 const IMAP_AI_MAX_BYTES = 1024 * 1024
 const SCAN_EVERY = 15 * 60_000
@@ -318,7 +325,11 @@ async function askAi(m: R.RuleMessage, ccOnly: boolean): Promise<R.AiVerdict | n
     `${tAi.expectsRole(ccOnly)}\n<message>\n` +
     neutral(`From: ${d.from.map(label).join(', ')}\nSubject: ${d.subject}\n\n${body}`) +
     `\n</message>`
-  return R.parseAiVerdict(await completeChat(tAi.expectsSystem, user))
+  const out = await completeChat(tAi.expectsSystem, user, AI_SCHEMA)
+  const verdict = R.parseAiVerdict(out)
+  // Diagnostic sans contenu : seulement la forme de la réponse rejetée
+  if (!verdict) console.warn('[suivi] réponse de l’IA non conforme :', R.describeAiOutput(out))
+  return verdict
 }
 
 let state: ReplyTrackState = { scanning: false, accounts: {} }

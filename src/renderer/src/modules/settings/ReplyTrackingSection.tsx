@@ -20,7 +20,8 @@ export function ReplyTrackingSection() {
 
   // Activation, comptes et fenêtre N changent ce qu'il faut lire : nouveau balayage ; le reste se recalcule sans réseau
   const set = async (patch: Partial<ReplyTrackingSettings>): Promise<void> => {
-    const rescan = patch.enabled !== undefined || patch.excludedAccounts !== undefined || patch.days !== undefined
+    // (ou IA activée : ses avis ne sont demandés qu'au balayage)
+    const rescan = patch.enabled !== undefined || patch.excludedAccounts !== undefined || patch.days !== undefined || patch.ai === true
     try {
       await update({ mail: { replyTracking: patch } })
       await invoke('tracking:refresh', undefined, rescan ? 'force' : 'local')

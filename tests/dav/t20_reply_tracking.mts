@@ -4,6 +4,7 @@ import {
   addWorkingDays,
   awaitingVerdict,
   conversations,
+  describeAiOutput,
   hasReplyAfter,
   headerFlags,
   headerValue,
@@ -179,6 +180,7 @@ check('tableau refusé', parseAiVerdict('[true]') === null)
 check('JSON invalide refusé', parseAiVerdict('{expectsReply:true}') === null)
 const long = parseAiVerdict(JSON.stringify({ expectsReply: true, reason: 'a'.repeat(300) }))
 check('raison tronquée à 100', long?.reason.length === 100)
+check('diagnostic sans contenu', describeAiOutput('{"expectsReply":"oui","reason":"secret"}') === '40 car., début "{", fin "}", {expectsReply:string,reason:string}' && !describeAiOutput('Voici : secret').includes('secret'))
 check('contrôles retirés', parseAiVerdict('{"expectsReply":true,"reason":"a\\nb\\u0007c"}')?.reason === 'a b c')
 
 // ── État local
