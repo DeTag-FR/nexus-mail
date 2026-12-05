@@ -101,8 +101,14 @@ export function MessageList() {
   }, [debounced, search])
   useEffect(() => {
     const focus = (): void => searchRef.current?.focus()
+    // Recherche quittée de l'extérieur (clic sur une notification) : le champ suit, sans relancer de recherche
+    const clear = (): void => setQ('')
     window.addEventListener('nexus:mail-search', focus)
-    return () => window.removeEventListener('nexus:mail-search', focus)
+    window.addEventListener('nexus:mail-search-clear', clear)
+    return () => {
+      window.removeEventListener('nexus:mail-search', focus)
+      window.removeEventListener('nexus:mail-search-clear', clear)
+    }
   }, [])
 
   const folderInfo = useMemo(() => flattenFolders(folders[accountId ?? ''] ?? []).find((f) => f.path === folder), [folders, accountId, folder])

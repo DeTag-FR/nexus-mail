@@ -118,6 +118,8 @@ interface MailState {
 }
 
 let composerKey = 0
+/** Numéro du dernier chargement de liste lancé : une réponse plus ancienne n'écrase jamais une plus récente */
+let listSeq = 0
 
 /**
  * UID retirés localement (déplacés/supprimés) dont le serveur n'a peut-être pas encore pris acte :
@@ -222,17 +224,18 @@ export const useMail = create<MailState>((set, get) => ({
     if (!accountId) return
     if (query) return get().search(query)
     if (!silent) set({ loading: true, listError: undefined })
+    const seq = ++listSeq
     try {
       const pageSize = useApp.getState().settings?.mail.pageSize ?? 50
       // En rafraîchissement silencieux, on recharge au moins autant de messages qu'affichés
       const limit = silent ? Math.max(pageSize, get().messages.length) : pageSize
       const page = await invoke('mail:listMessages', { accountId, folder, offset: 0, limit, threading: threadingActive() })
-      if (get().accountId !== accountId || get().folder !== folder) return
+      if (seq !== listSeq || get().accountId !== accountId || get().folder !== folder) return
       set({ messages: visible(accountId, folder, page.messages), total: page.total, nextOffset: page.nextOffset, listError: undefined })
     } catch (e) {
-      set({ listError: (e as Error).message })
+      if (seq === listSeq) set({ listError: (e as Error).message })
     } finally {
-      set({ loading: false })
+      if (seq === listSeq) set({ loading: false })
     }
   },
 

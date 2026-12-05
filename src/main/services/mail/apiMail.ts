@@ -955,6 +955,8 @@ export interface InboxPoll {
   changed: boolean
   /** Messages arrivés depuis le sondage précédent et non lus */
   fresh: MessageSummary[]
+  /** Uid de tous les messages arrivés (lus compris) */
+  added: number[]
 }
 
 /**
@@ -969,22 +971,22 @@ export async function pollInbox(accountId: string, previous?: string): Promise<I
   if (!previous) {
     const seed = await call<{ signature: string }>(c, 'GET', `${root}/date-ordered-messages-uids?messages=1&direction=desc`)
     if (!seed?.signature) throw new Error(t.pollUnexpected)
-    return { signature: seed.signature, changed: false, fresh: [] }
+    return { signature: seed.signature, changed: false, fresh: [], added: [] }
   }
   const act = await call<{ signature: string; deleted?: string[]; added?: (number | string)[]; updated?: unknown[] }>(c, 'GET', `${root}/activities?signature=${encodeURIComponent(previous)}`)
   if (!act?.signature) throw new Error(t.pollUnexpected)
   // UIDVALIDITY différent : les uids ne sont plus comparables, on repart de zéro sans notifier
-  if (previous.split(':')[2] !== act.signature.split(':')[2]) return { signature: act.signature, changed: true, fresh: [] }
+  if (previous.split(':')[2] !== act.signature.split(':')[2]) return { signature: act.signature, changed: true, fresh: [], added: [] }
   const added = (act.added ?? []).map(Number).filter((n) => Number.isFinite(n))
   const fresh: MessageSummary[] = []
   // Plus de 50 arrivées d'un coup : on ne notifie que les plus récentes
-  const recent = added.sort((a, b) => b - a).slice(0, 50)
+  const recent = [...added].sort((a, b) => b - a).slice(0, 50)
   if (recent.length) {
     const r = await call<{ messages?: RawMessage[] }>(c, 'GET', `${root}/messages?uids=${recent.join(',')}`)
     for (const m of r.messages ?? []) if (!m.seen && !m.is_draft) fresh.push(toSummary(accountId, 'INBOX', m))
   }
   const changed = added.length + (act.deleted?.length ?? 0) + (act.updated?.length ?? 0) > 0 || act.signature !== previous
-  return { signature: act.signature, changed, fresh }
+  return { signature: act.signature, changed, fresh, added }
 }
 
 export function forgetMailApiAccount(accountId: string): void {

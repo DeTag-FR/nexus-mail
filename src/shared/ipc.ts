@@ -234,7 +234,8 @@ export interface IpcContract {
 
 /** Événements poussés du processus principal vers l'interface */
 export interface IpcEvents {
-  'mail:changed': { accountId: string; folder?: string }
+  /** `added` : uid des messages arrivés dans `folder` (surveillance) ; l'interface relance la resynchronisation tant qu'ils manquent */
+  'mail:changed': { accountId: string; folder?: string; added?: number[] }
   'mail:newMessages': { accountId: string; count: number; latest?: MessageSummary }
   /** Écriture confirmée par le serveur : drapeaux changés, ou messages partis du dossier (`gone` : déplacés / supprimés) */
   'mail:patched': { accountId: string; folder: string; uids: number[]; flags?: FlagChange; gone?: boolean }

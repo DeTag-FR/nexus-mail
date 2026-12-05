@@ -29,9 +29,12 @@ async function checkAccount(accountId: string): Promise<void> {
   if (previous === undefined || status.uidNext <= previous) return
 
   const fresh: MessageSummary[] = []
+  const added: number[] = []
   await withMailbox(accountId, 'INBOX', async (c) => {
     for await (const m of c.fetch(`${previous}:*`, { uid: true, envelope: true, flags: true }, { uid: true })) {
-      if (m.uid < previous || m.flags?.has('\\Seen')) continue
+      if (m.uid < previous) continue
+      added.push(m.uid)
+      if (m.flags?.has('\\Seen')) continue
       fresh.push({
         accountId,
         folder: 'INBOX',
@@ -49,7 +52,7 @@ async function checkAccount(accountId: string): Promise<void> {
       })
     }
   })
-  emit('mail:changed', { accountId, folder: 'INBOX' })
+  emit('mail:changed', { accountId, folder: 'INBOX', added })
   notifyFresh(accountId, fresh)
 }
 
@@ -59,7 +62,7 @@ async function checkApiAccount(accountId: string): Promise<void> {
   const poll = await pollInbox(accountId, previous)
   lastSignature.set(accountId, poll.signature)
   if (previous === undefined) return
-  if (poll.changed) emit('mail:changed', { accountId, folder: 'INBOX' })
+  if (poll.changed) emit('mail:changed', { accountId, folder: 'INBOX', added: poll.added })
   notifyFresh(accountId, poll.fresh)
 }
 
