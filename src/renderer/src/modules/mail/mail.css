@@ -667,3 +667,36 @@
   font-style: italic;
   overflow-wrap: anywhere;
 }
+
+/* ───── Suivi des réponses : motif et actions au survol (vues « À répondre » / « En attente de réponse ») ───── */
+.mail-row {
+  position: relative;
+}
+.mail-row-track {
+  color: var(--text-muted);
+}
+.mail-row-actions {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-sm);
+}
+.mail-row:hover .mail-row-actions,
+.mail-row:focus-within .mail-row-actions {
+  display: flex;
+}
+.composer-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  min-width: 0;
+}

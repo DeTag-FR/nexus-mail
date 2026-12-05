@@ -7,16 +7,18 @@ import {
   Flag,
   Folder,
   FolderPlus,
+  Hourglass,
   Inbox,
   PenSquare,
   RefreshCw,
+  Reply,
   Send,
   ShieldAlert,
   Trash2,
   type LucideIcon
 } from 'lucide-react'
 import type { MailFolder, SpecialUse } from '@shared/types'
-import { useAccounts } from '@/core/store'
+import { useAccounts, useSettings } from '@/core/store'
 import { invoke } from '@/core/ipc'
 import { toast } from '@/core/store'
 import { Button, IconButton, Modal, Field, Spinner, useContextMenu } from '@/ui'
@@ -24,6 +26,8 @@ import { modKey } from '@/core/ipc'
 import { parseKey, useMail } from './store'
 import { t } from './i18n'
 import { common } from '@/core/i18n'
+import { REPLY_VIEW, useTracking } from './tracking'
+import { t as tt } from './i18n-tracking'
 
 export const FOLDER_ICONS: Record<SpecialUse, LucideIcon> = {
   inbox: Inbox,
@@ -133,6 +137,32 @@ function FolderRow({ accountId, folder, depth }: { accountId: string; folder: Ma
   )
 }
 
+/** Vues du suivi des réponses d'un compte : « À répondre » et « En attente de réponse », avec leur compteur */
+function ReplyViews({ accountId }: { accountId: string }) {
+  const { accountId: curAcc, folder: curFolder, selectFolder } = useMail()
+  const acc = useTracking((s) => s.state.accounts[accountId])
+  const rows = [
+    { folder: REPLY_VIEW.toReply, label: tt.toReply, icon: Reply, count: acc?.toReply.length ?? 0 },
+    { folder: REPLY_VIEW.awaiting, label: tt.awaiting, icon: Hourglass, count: acc?.awaiting.length ?? 0 }
+  ]
+  return (
+    <>
+      {rows.map(({ folder, label, icon: Icon, count }) => (
+        <button
+          key={folder}
+          className={`side-item ${curAcc === accountId && curFolder === folder ? 'active' : ''}`}
+          style={{ paddingLeft: 8 }}
+          onClick={() => selectFolder(accountId, folder)}
+        >
+          <Icon size={15} />
+          <span className="truncate">{label}</span>
+          {count > 0 && <span className="count">{count}</span>}
+        </button>
+      ))}
+    </>
+  )
+}
+
 function NewFolderDialog() {
   const [state, setState] = useState<{ accountId: string; parent?: MailFolder } | null>(null)
   const [name, setName] = useState('')
@@ -187,6 +217,11 @@ export function FolderPane() {
   const { folders, foldersError, loadFolders, openComposer } = useMail()
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [refreshing, setRefreshing] = useState(false)
+  const tracking = useSettings().mail.replyTracking
+  // Suivi des réponses : état relu à chaque montage ; les mises à jour arrivent par `tracking:changed` (modules/mail/tracking.ts)
+  useEffect(() => {
+    void useTracking.getState().load()
+  }, [])
 
   const refresh = async (): Promise<void> => {
     setRefreshing(true)
@@ -221,7 +256,10 @@ export function FolderPane() {
             </div>
             {!collapsed[a.id] &&
               (folders[a.id] ? (
-                folders[a.id].map((f) => <FolderRow key={f.path} accountId={a.id} folder={f} depth={0} />)
+                <>
+                  {tracking.enabled && !tracking.excludedAccounts.includes(a.id) && <ReplyViews accountId={a.id} />}
+                  {folders[a.id].map((f) => <FolderRow key={f.path} accountId={a.id} folder={f} depth={0} />)}
+                </>
               ) : foldersError[a.id] ? (
                 <div className="error-box" style={{ margin: '4px 8px' }}>
                   {foldersError[a.id]}

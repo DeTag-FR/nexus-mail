@@ -19,7 +19,8 @@ export function defaultSettings(): AppSettings {
       pollIntervalSec: 120,
       threading: true,
       deleteInvitesAfterReply: true,
-      quotedHistory: 'collapsed'
+      quotedHistory: 'collapsed',
+      replyTracking: { enabled: false, excludedAccounts: [], days: 30, workDays: 3, notifications: true, ai: false }
     },
     calendar: {
       weekStartsOn: 1,

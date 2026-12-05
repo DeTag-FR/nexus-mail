@@ -7,6 +7,7 @@ import { common, intlLocale } from '@/core/i18n'
 import { t } from './i18n'
 import { confirmDialog } from '@/ui'
 import { FORWARD_PREFIX, REPLY_PREFIX, groupConversations, type Conversation } from './threads'
+import { isReplyView, useTracking, viewItems } from './tracking'
 
 /**
  * État du module Mail : compte/dossier courant, liste paginée, sélection, recherche et brouillon en cours.
@@ -149,7 +150,9 @@ export function findSpecial(folders: MailFolder[] | undefined, use: SpecialUse):
 
 /** Regroupement actif : réglage activé et pas de recherche en cours (les résultats multi-dossiers restent à plat) */
 export function threadingActive(): boolean {
-  return (useApp.getState().settings?.mail.threading ?? true) && !useMail.getState().query.trim()
+  // Vues du suivi des réponses : un message par ligne (le message à répondre ou à relancer), pas le fil
+  const { query, folder } = useMail.getState()
+  return (useApp.getState().settings?.mail.threading ?? true) && !query.trim() && !isReplyView(folder)
 }
 
 let convCache: { messages: MessageSummary[]; folder: string; accountId?: string; threading: boolean; value: Conversation[] } | undefined
@@ -223,6 +226,13 @@ export const useMail = create<MailState>((set, get) => ({
     const { accountId, folder, query } = get()
     if (!accountId) return
     if (query) return get().search(query)
+    if (isReplyView(folder)) {
+      // Vue du suivi des réponses : état déjà calculé, puis nouveau balayage (limité côté processus principal)
+      await useTracking.getState().load()
+      applyReplyView()
+      void useTracking.getState().refresh(accountId)
+      return
+    }
     if (!silent) set({ loading: true, listError: undefined })
     const seq = ++listSeq
     try {
@@ -260,7 +270,10 @@ export const useMail = create<MailState>((set, get) => ({
   },
 
   search: async (query) => {
-    const { accountId, folder } = get()
+    const { accountId } = get()
+    // Depuis une vue du suivi des réponses, la recherche porte sur la boîte (la vue n'est pas un dossier du serveur)
+    const replyView = isReplyView(get().folder)
+    const folder = replyView ? 'INBOX' : get().folder
     set({ query })
     if (!accountId) return
     if (!query.trim()) {
@@ -283,7 +296,7 @@ export const useMail = create<MailState>((set, get) => ({
         results.sort((x, y) => y.date - x.date)
         results = results.slice(0, 200)
       } else {
-        results = await invoke('mail:search', { accountId, folder, query, scope: scope === 'folder' ? 'folder' : 'mailbox' })
+        results = await invoke('mail:search', { accountId, folder, query, scope: scope === 'folder' && !replyView ? 'folder' : 'mailbox' })
         if (stale()) return
       }
       results = results.filter((m) => !hidden.has(mkey(m)))
@@ -613,3 +626,17 @@ export function buildForward(m: MessageDetail, sanitize: (html: string) => strin
     html: `<p><br></p><p><br></p><div class="nexus-quote-header">${header}</div><br>${quoteBody(m, sanitize)}`
   }
 }
+
+// ───────────────────────────── Suivi des réponses ─────────────────────────────
+
+/** Remplit la liste avec les éléments de la vue « À répondre » / « En attente de réponse » ouverte */
+export function applyReplyView(): void {
+  const { accountId, folder, query } = useMail.getState()
+  if (!accountId || !isReplyView(folder) || query.trim()) return
+  const state = useTracking.getState().state
+  const messages = visible(accountId, folder, viewItems(state, accountId, folder).map((i) => i.message))
+  useMail.setState({ messages, total: messages.length, nextOffset: undefined, loading: false, listError: state.accounts[accountId]?.error })
+}
+useTracking.subscribe((s, prev) => {
+  if (s.state !== prev.state) applyReplyView()
+})

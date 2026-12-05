@@ -11,6 +11,7 @@ import { MODULES } from '@/modules/registry'
 import { AccountEditor } from './AccountEditor'
 import { InfomaniakPanel } from './InfomaniakPanel'
 import { AiSection } from './AiSection'
+import { ReplyTrackingSection } from './ReplyTrackingSection'
 import { LANGS, common } from '@/core/i18n'
 import type { LangSetting } from '@shared/i18n'
 import { t } from './i18n'
@@ -198,6 +199,7 @@ function GeneralSection() {
           </div>
         </div>
       </section>
+      <ReplyTrackingSection />
       <section>
         <h2>{t.calendar}</h2>
         <div className="settings-rows">

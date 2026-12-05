@@ -26,9 +26,9 @@ import type { Account, AiTask, IkSignature, IkSignatures, IkSnippet, OutgoingAtt
 import { invoke, modKey } from '@/core/ipc'
 import { formatSize, isValidEmail } from '@/core/format'
 import { toast, useAccounts, useApp } from '@/core/store'
-import { Button, IconButton, confirmDialog, promptDialog, useContextMenu } from '@/ui'
+import { Button, IconButton, Toggle, confirmDialog, promptDialog, useContextMenu } from '@/ui'
 import { RecipientInput, type RecipientInputHandle } from './RecipientInput'
-import { canUseInfomaniak, loadSignatures } from './identities'
+import { canUseInfomaniak, loadSignatures, myAddresses } from './identities'
 import { useMail, type ComposerDraft } from './store'
 import { sanitizeOwnContent } from './sanitize'
 import { htmlToText, messageForAi, textToHtml, useAiEnabled } from './ai'
@@ -38,6 +38,7 @@ import { t } from './i18n-composer'
 import { t as tm } from './i18n'
 import { common } from '@/core/i18n'
 import { QUOTE_HEADER_ANY } from './threads'
+import { t as tt } from './i18n-tracking'
 
 const SIGNATURE_MARK = 'data-nexus-signature'
 
@@ -67,6 +68,9 @@ export function Composer({ draft }: { draft: ComposerDraft }) {
   const [subject, setSubject] = useState(draft.subject)
   const [attachments, setAttachments] = useState<OutgoingAttachment[]>(draft.attachments)
   const [sending, setSending] = useState(false)
+  // Suivi des réponses : « Me le rappeler s'il n'y a pas de réponse » (décoché → ce message n'est pas suivi)
+  const [trackSent, setTrackSent] = useState(true)
+  const tracking = useApp((st) => st.settings?.mail.replyTracking)
   const [saving, setSaving] = useState(false)
   const [minimized, setMinimized] = useState(false)
   const [dirty, setDirty] = useState(false)
@@ -91,6 +95,7 @@ export function Composer({ draft }: { draft: ComposerDraft }) {
   const busy = useRef(false)
   const menu = useContextMenu()
   const account = accounts.find((a) => a.id === accountId)
+  const showTrack = !!tracking?.enabled && !tracking.excludedAccounts.includes(accountId)
   const ik = canUseInfomaniak(account)
   const signatures = allSigs[accountId] as IkSignatures | undefined
   const identity = signatures?.signatures.find((s) => s.id === identityId)
@@ -390,6 +395,15 @@ export function Composer({ draft }: { draft: ComposerDraft }) {
     draft: savedDraft.current
   })
 
+  const markSent = async (lists: { to: typeof to; cc: typeof cc }, track: boolean): Promise<void> => {
+    const recipients = [...lists.to, ...lists.cc].map((a) => a.address)
+    if (track) {
+      const mine = new Set(await myAddresses(accounts))
+      if (!recipients.every((r) => mine.has(r.toLowerCase()))) return
+    }
+    await invoke('tracking:markSent', { accountId, subject, recipients, track }).catch(() => undefined)
+  }
+
   const send = async (): Promise<void> => {
     if (busy.current) return
     const lists = flushRecipients()
@@ -406,6 +420,9 @@ export function Composer({ draft }: { draft: ComposerDraft }) {
     setSending(true)
     try {
       await invoke('mail:send', buildMessage(lists))
+      // Retrouvé ensuite dans Envoyés (même objet, mêmes destinataires) : case décochée → pas suivi ; case cochée pour un
+      // message adressé à moi seul (que les règles écartent) → suivi quand même
+      if (showTrack) void markSent(lists, trackSent)
       toast.success(t.sent)
       close()
     } catch (e) {
@@ -722,6 +739,12 @@ export function Composer({ draft }: { draft: ComposerDraft }) {
           <Button icon={Save} loading={saving} onClick={() => saveDraft(false)} variant="ghost">
             {t.draft}
           </Button>
+          {showTrack && (
+            <label className="composer-track">
+              <Toggle label={tt.composerTrack(tracking!.workDays)} checked={trackSent} onChange={setTrackSent} />
+              <span className="truncate">{tt.composerTrack(tracking!.workDays)}</span>
+            </label>
+          )}
           <span className="spacer" />
           <IconButton
             icon={Trash2}

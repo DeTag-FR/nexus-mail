@@ -26,6 +26,7 @@ import { collectAddresses } from '../contacts'
 import * as api from './apiMail'
 import { intlLocale } from '@shared/i18n'
 import { t } from './i18n'
+import { headerFlags, headerValue, idsIn, type RuleMessage } from './replyRules'
 
 export { usesMailApi } from './apiMail'
 
@@ -296,6 +297,12 @@ async function saveDraft(msg: OutgoingMessage): Promise<{ folder: string; uid: n
 
 // ───────────────────────────── Handlers ─────────────────────────────
 
+/** Abonnés aux envois réussis (suivi des réponses : nouveau balayage), sans import circulaire */
+const sentListeners: ((accountId: string) => void)[] = []
+export function onMailSent(fn: (accountId: string) => void): void {
+  sentListeners.push(fn)
+}
+
 /** Écriture confirmée par le serveur : reportée dans les contextes des fenêtres message, puis diffusée à toutes les fenêtres */
 function patched(p: IpcEvents['mail:patched']): void {
   patchMessageWindows(p)
@@ -448,6 +455,7 @@ export const mailHandlers: Partial<Handlers> = {
     if (api.usesMailApi(msg.accountId)) await api.send(msg)
     else await send(msg)
     collectAddresses([...msg.to, ...msg.cc, ...msg.bcc])
+    for (const fn of sentListeners) fn(msg.accountId)
   },
   'mail:saveDraft': async (msg) => (api.usesMailApi(msg.accountId) ? api.saveDraft(msg) : saveDraft(msg)),
 
@@ -500,6 +508,40 @@ export const mailHandlers: Partial<Handlers> = {
         size: a.size
       }))
   }
+}
+
+// ───────────────────────────── Suivi des réponses (repli IMAP, services/mail/tracking.ts) ─────────────────────────────
+
+/** En-têtes lus avec les résumés : fil de discussion et indicateurs d'envoi automatique (jamais le corps) */
+const TRACK_HEADERS = ['references', 'list-unsubscribe', 'list-id', 'auto-submitted', 'precedence', 'x-autoreply', 'x-autorespond']
+
+/** Messages d'un dossier reçus depuis `since` (les `max` plus récents), avec leurs indicateurs d'en-têtes */
+export async function recentImapMessages(accountId: string, folder: string, since: number, max: number): Promise<RuleMessage[]> {
+  return withMailbox(accountId, folder, async (client) => {
+    const uids = ((await client.search({ since: new Date(since) }, { uid: true })) || []).sort((a, b) => b - a).slice(0, max)
+    const out: RuleMessage[] = []
+    if (!uids.length) return out
+    for await (const m of client.fetch(uids.join(','), { ...SUMMARY_QUERY, headers: TRACK_HEADERS }, { uid: true })) {
+      const head = m.headers?.toString('utf8') ?? ''
+      const refs = idsIn(headerValue(head, 'references'))
+      out.push({ ...toSummary(accountId, folder, m), references: refs.length ? refs : undefined, ...headerFlags(head) })
+    }
+    return out
+  })
+}
+
+/**
+ * Texte d'un message IMAP pour l'avis de l'IA (suivi des réponses) : source lue en BODY.PEEK (aucun drapeau modifié),
+ * analysée hors du cache du lecteur ; au-delà de `maxBytes`, rien n'est téléchargé.
+ */
+export async function imapMessageText(accountId: string, folder: string, uid: number, maxBytes: number): Promise<{ from: MailAddress[]; subject: string; body: string; html: boolean } | null> {
+  const msg = await withMailbox(accountId, folder, (client) => client.fetchOne(String(uid), { uid: true, size: true }, { uid: true }))
+  if (!msg || (msg.size ?? 0) > maxBytes) return null
+  const full = await withMailbox(accountId, folder, (client) => client.fetchOne(String(uid), { uid: true, source: true }, { uid: true }))
+  if (!full || !full.source) return null
+  const parsed = await simpleParser(full.source)
+  const text = parsed.text?.trim() ?? ''
+  return { from: parsedAddresses(parsed.from), subject: parsed.subject ?? '', body: text || (typeof parsed.html === 'string' ? parsed.html : ''), html: !text }
 }
 
 /** Lecture d'un fichier local en base64 (utilisé par d'autres modules) */
