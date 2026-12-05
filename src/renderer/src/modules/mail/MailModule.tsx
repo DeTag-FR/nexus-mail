@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { Mail } from 'lucide-react'
 import { useApp, useAccounts } from '@/core/store'
 import { useHotkey, useIpcEvent } from '@/core/hooks'
@@ -10,11 +10,42 @@ import { Composer } from './Composer'
 import { MovePicker, openMovePicker, useMovePicker } from './MovePicker'
 import { conversationOf, currentConversations, mkey, useMail } from './store'
 import { useMessageActions } from './actions'
+import { createResync } from './resync'
 import { t } from './i18n'
 import './mail.css'
 
 /** Dernière navigation traitée (évite de rejouer une action au remontage du module) */
 let handledSeq = -1
+
+/** Au plus autant de messages attendus par arrivée (les uid les plus récents) */
+const MAX_EXPECTED = 5
+
+/**
+ * Resynchronisation de la vue ouverte à l'arrivée de messages : la même que le bouton « Actualiser »
+ * (`loadMessages({ silent: true })`), relancée à 3 s, 10 s puis 30 s tant qu'un message annoncé manque
+ * (la liste du serveur peut être en retard sur le sondage, ticket #2). Hors du composant : survit au démontage du module.
+ */
+const resync = createResync({
+  setTimer: (fn, ms) => window.setTimeout(fn, ms),
+  clearTimer: (h) => window.clearTimeout(h as number),
+  run: async () => {
+    const st = useMail.getState()
+    if (!st.accountId) return null
+    const view = `${st.accountId}|${st.folder}|`
+    // Pendant une recherche, `loadMessages` relance la recherche : rien à attendre dans ses résultats
+    await st.loadMessages({ silent: true })
+    if (st.query.trim()) return null
+    const after = useMail.getState()
+    if (after.accountId !== st.accountId || after.folder !== st.folder || after.query.trim()) return null
+    const listed = new Set(after.messages.map(mkey))
+    // Un message d'une autre vue n'est plus attendu ici
+    return (key) => !key.startsWith(view) || listed.has(key)
+  }
+})
+// Changement de vue : les messages attendus dans l'ancienne ne le sont plus
+useMail.subscribe((s, prev) => {
+  if (s.accountId !== prev.accountId || s.folder !== prev.folder) resync.reset()
+})
 
 export default function MailModule() {
   const accounts = useAccounts().filter((a) => a.mail)
@@ -23,7 +54,6 @@ export default function MailModule() {
   const { accountId, composer, selectFolder, loadFolders, loadMessages, openComposer } = useMail()
   const actions = useMessageActions()
   const { reply, forward, editDraft } = actions
-  const refreshTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   // Initialisation : premier compte, boîte de réception
   useEffect(() => {
@@ -54,19 +84,28 @@ export default function MailModule() {
       if (st.accountId !== p.accountId || st.folder !== p.folder) selectFolder(String(p.accountId), String(p.folder))
       if (p.uid) {
         const k = mkey({ accountId: String(p.accountId), folder: String(p.folder), uid: Number(p.uid) })
+        // Message ouvert depuis une notification : on quitte la recherche pour montrer sa ligne dans le dossier
+        const searching = !!useMail.getState().query
+        if (searching) {
+          useMail.setState({ query: '', searching: false })
+          window.dispatchEvent(new Event('nexus:mail-search-clear'))
+        }
         useMail.getState().select([k], k)
+        // Sa ligne apparaît (sélectionnée) dès que le serveur la liste
+        if (searching || !useMail.getState().messages.some((m) => mkey(m) === k)) resync.request([k])
       }
     }
   }, [nav, openComposer, selectFolder, reply, forward, editDraft])
 
   // Rafraîchissement sur événement du processus principal
-  useIpcEvent('mail:changed', ({ accountId: changed, folder }) => {
+  useIpcEvent('mail:changed', ({ accountId: changed, folder, added }) => {
     void loadFolders(changed)
     const st = useMail.getState()
     if (st.accountId !== changed || (folder && folder !== st.folder)) return
-    // Regroupe les rafraîchissements rapprochés, mais exécute toujours le dernier
-    clearTimeout(refreshTimer.current)
-    refreshTimer.current = setTimeout(() => void loadMessages({ silent: true }), 700)
+    // Messages arrivés : les plus récents doivent apparaître (sinon nouvelles tentatives)
+    const at = folder ?? st.folder
+    const newest = folder ? [...(added ?? [])].sort((a, b) => b - a).slice(0, MAX_EXPECTED) : []
+    resync.request(newest.map((uid) => mkey({ accountId: changed, folder: at, uid })))
   })
 
   // Raccourcis clavier
