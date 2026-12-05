@@ -18,6 +18,7 @@ import { kdriveHandlers } from './services/kdrive'
 import { inviteHandlers } from './services/invites'
 import { startUpdates, updateHandlers } from './services/updates'
 import { startMailWatcher, stopMailWatcher } from './services/mail/watcher'
+import { startReplyTracking, stopReplyTracking, trackingHandlers } from './services/mail/tracking'
 import { closeAllImap } from './services/mail/imapPool'
 import { buildMenu } from './menu'
 import { getSettings } from './store/settings'
@@ -30,7 +31,7 @@ import { closeAllMessageWindows, devIcon, hardenWebContents, initWindows, loadRe
  * Point d'entrée du processus principal.
  * Pour ajouter un service : créez `services/<nom>.ts` exportant un `Partial<Handlers>` et ajoutez-le ci-dessous.
  */
-registerHandlers(appHandlers, accountsHandlers, mailHandlers, contactsHandlers, calendarHandlers, tasksHandlers, infomaniakHandlers, infomaniakSetupHandlers, aiHandlers, kchatHandlers, swissTransferHandlers, shortenerHandlers, kdriveHandlers, inviteHandlers, updateHandlers, windowHandlers)
+registerHandlers(appHandlers, accountsHandlers, mailHandlers, contactsHandlers, calendarHandlers, tasksHandlers, infomaniakHandlers, infomaniakSetupHandlers, aiHandlers, kchatHandlers, swissTransferHandlers, shortenerHandlers, kdriveHandlers, inviteHandlers, updateHandlers, windowHandlers, trackingHandlers)
 
 let mainWindow: BrowserWindow | null = null
 
@@ -145,6 +146,11 @@ app.whenReady().then(async () => {
     showWindow()
     emit('app:navigate', { module: 'mail', params: { accountId: message.accountId, folder: message.folder, uid: message.uid } })
   })
+  // Suivi des réponses : clic sur une notification → la vue « En attente de réponse » (ou « À répondre ») du compte
+  startReplyTracking((accountId, folder) => {
+    showWindow()
+    emit('app:navigate', { module: 'mail', params: { accountId, folder } })
+  })
   // macOS : clic sur l'icône du Dock → réafficher la fenêtre masquée
   // (l'événement arrive aussi au lancement : on l'ignore quand Nexus démarre masqué à l'ouverture de session)
   const launchedAt = Date.now()
@@ -163,5 +169,6 @@ app.on('window-all-closed', () => {
 app.on('before-quit', () => {
   markQuitting()
   stopMailWatcher()
+  stopReplyTracking()
   void closeAllImap()
 })

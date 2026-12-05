@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AppWindow, Archive, Flag, Forward, Mail, MailOpen, Paperclip, Reply, ReplyAll, Search, Star, Trash2, X, FolderInput, Eye, UserPlus, UserPen, Ban } from 'lucide-react'
-import type { MailAddress, MailFolder, MessageSummary } from '@shared/types'
+import { AlarmClock, AppWindow, Archive, BellPlus, Check, Flag, Forward, Hourglass, Mail, MailOpen, Paperclip, Reply, ReplyAll, Search, Star, Trash2, X, FolderInput, Eye, UserPlus, UserPen, Ban } from 'lucide-react'
+import type { MailAddress, MailFolder, MessageSummary, ReplyTrackItem } from '@shared/types'
 import { addressLabel, formatListDate } from '@/core/format'
 import { modKey } from '@/core/ipc'
-import { useAccounts, useApp } from '@/core/store'
+import { toast, useAccounts, useApp } from '@/core/store'
 import { useDebounced } from '@/core/hooks'
 import { Avatar, EmptyState, IconButton, Segmented, Spinner, useContextMenu, type MenuEntry } from '@/ui'
 import { DRAG_MIME } from './FolderPane'
@@ -13,6 +13,8 @@ import { useMessageActions } from './actions'
 import { openMovePicker } from './MovePicker'
 import { t } from './i18n'
 import { common } from '@/core/i18n'
+import { REPLY_VIEW, isReplyView, trackingEnabledFor, useTracking, viewItems } from './tracking'
+import { t as tt } from './i18n-tracking'
 import { blockSender, canBlockSenders, knownContact, quickAddContact, useContactIndexLoader, useKnownContact } from './contactsLookup'
 
 function flattenFolders(list: MailFolder[], out: MailFolder[] = []): MailFolder[] {
@@ -23,12 +25,21 @@ function flattenFolders(list: MailFolder[], out: MailFolder[] = []): MailFolder[
   return out
 }
 
-function Row({ conv, selected, showTo, place, onMouseDown, onDoubleClick, onContextMenu }: {
+/** Motif affiché dans les vues du suivi des réponses */
+function trackReason(item: ReplyTrackItem): string {
+  if (item.kind === 'awaiting') return [tt.noReplyFor(item.workDays), item.manual ? tt.manual : ''].filter(Boolean).join(' · ')
+  return item.aiReason ?? ''
+}
+
+function Row({ conv, selected, showTo, place, track, trackActions, onMouseDown, onDoubleClick, onContextMenu }: {
   conv: Conversation
   selected: boolean
   showTo: boolean
   /** Libellé « Compte › Dossier » affiché dans les résultats de recherche */
   place?: string
+  /** Vue du suivi des réponses : élément suivi et ses actions (au survol) */
+  track?: ReplyTrackItem
+  trackActions?: React.ReactNode
   onMouseDown: (e: React.MouseEvent) => void
   onDoubleClick: (e: React.MouseEvent) => void
   onContextMenu: (e: React.MouseEvent) => void
@@ -75,8 +86,14 @@ function Row({ conv, selected, showTo, place, onMouseDown, onDoubleClick, onCont
         <div className="row" style={{ gap: 8 }}>
           <div className="mail-row-subject truncate grow">{m.subject}</div>
           {place && <span className="mail-row-place truncate" title={place}>{place}</span>}
+          {track && trackReason(track) && (
+            <span className="mail-row-place mail-row-track truncate" title={trackReason(track)}>
+              {trackReason(track)}
+            </span>
+          )}
         </div>
       </div>
+      {trackActions}
     </div>
   )
 }
@@ -139,6 +156,51 @@ export function MessageList() {
     return `${acc?.name || acc?.mail?.email || m.accountId} › ${name}`
   }
   const account = accounts.find((a) => a.id === accountId)
+  // Suivi des réponses : vue ouverte et éléments par clé de message
+  const replyView = isReplyView(folder)
+  const trackState = useTracking((st) => st.state)
+  const trackItems = useMemo(() => {
+    const idx = new Map<string, ReplyTrackItem>()
+    for (const it of viewItems(trackState, accountId, folder)) idx.set(mkey(it.message), it)
+    return idx
+  }, [trackState, accountId, folder])
+  const trackingOn = useApp((st) => st.settings?.mail.replyTracking)
+  const snoozeEntries = (item: ReplyTrackItem): MenuEntry[] => [
+    { heading: tt.remindIn },
+    { label: tt.in1d, icon: AlarmClock, onClick: () => void snooze(item, 1, tt.in1d) },
+    { label: tt.in3d, icon: AlarmClock, onClick: () => void snooze(item, 3, tt.in3d) },
+    { label: tt.in1w, icon: AlarmClock, onClick: () => void snooze(item, 7, tt.in1w) }
+  ]
+  const snooze = async (item: ReplyTrackItem, days: number, when: string): Promise<void> => {
+    if (await useTracking.getState().act(item, { type: 'snooze', days })) toast.success(tt.snoozed(when))
+  }
+  const trackEntries = (item: ReplyTrackItem, k: string): MenuEntry[] => [
+    item.kind === 'awaiting'
+      ? { label: tt.followUp, icon: Forward, onClick: () => void actions.followUp(k) }
+      : { label: tt.reply, icon: Reply, onClick: () => void actions.reply(k, 'reply') },
+    { label: tt.done, icon: Check, onClick: () => void useTracking.getState().act(item, { type: 'done' }) },
+    ...snoozeEntries(item),
+    { separator: true }
+  ]
+  const trackActionsFor = (item: ReplyTrackItem, k: string): React.ReactNode => (
+    <div className="mail-row-actions" onMouseDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      {item.kind === 'awaiting' ? (
+        <IconButton size="sm" icon={Forward} label={tt.followUp} onClick={() => void actions.followUp(k)} />
+      ) : (
+        <IconButton size="sm" icon={Reply} label={tt.reply} onClick={() => void actions.reply(k, 'reply')} />
+      )}
+      <IconButton size="sm" icon={Check} label={tt.done} onClick={() => void useTracking.getState().act(item, { type: 'done' })} />
+      <IconButton
+        size="sm"
+        icon={AlarmClock}
+        label={tt.remindIn}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          menu.openAt(r.left, r.bottom + 4, snoozeEntries(item))
+        }}
+      />
+    </div>
+  )
 
   const onRowMouseDown = (c: Conversation, idx: number) => (e: React.MouseEvent) => {
     if (e.button !== 0) return
@@ -175,7 +237,11 @@ export function MessageList() {
     const single = uids.length === 1
     const sameAccount = new Set(uids.map((u) => parseKey(u).accountId)).size === 1
     const showToFor = folderIndex.get(`${m.accountId}|${m.folder}`)?.specialUse === 'sent' || folderIndex.get(`${m.accountId}|${m.folder}`)?.specialUse === 'drafts'
+    const item = trackItems.get(k)
+    const canTrack = single && !replyView && !isDraft(c) && !!trackingOn && trackingEnabledFor(m.accountId)
     return [
+      ...(single && item ? trackEntries(item, k) : []),
+      ...(canTrack ? ([{ label: tt.trackThis, icon: BellPlus, onClick: () => void actions.track(c) }, { separator: true }] as MenuEntry[]) : []),
       ...(single
         ? ([
             { label: t.reply, icon: Reply, shortcut: 'R', onClick: () => actions.reply(k, 'reply') },
@@ -222,7 +288,7 @@ export function MessageList() {
     <section className="mail-list">
       <div className="pane-header drag">
         <div className="grow" style={{ minWidth: 0 }}>
-          <h1 className="truncate">{query ? t.searchResults : (folderInfo?.name ?? folder)}</h1>
+          <h1 className="truncate">{query ? t.searchResults : replyView ? (folder === REPLY_VIEW.awaiting ? tt.awaiting : tt.toReply) : (folderInfo?.name ?? folder)}</h1>
         </div>
         <span className="faint no-drag" style={{ fontSize: 12 }}>
           {query ? t.resultCount(messages.length) : total ? t.messageCount(total) : ''}
@@ -279,7 +345,18 @@ export function MessageList() {
             <Spinner />
           </div>
         )}
-        {!loading && !listError && messages.length === 0 && (
+        {!loading && !listError && messages.length === 0 && replyView && !query && (
+          <EmptyState icon={folder === REPLY_VIEW.awaiting ? Hourglass : Reply} title={folder === REPLY_VIEW.awaiting ? tt.emptyAwaiting : tt.emptyToReply}>
+            {trackState.scanning ? (
+              <span className="row" style={{ gap: 6, justifyContent: 'center' }}>
+                <Spinner size={12} /> {tt.scanning}
+              </span>
+            ) : (
+              tt.emptyHint
+            )}
+          </EmptyState>
+        )}
+        {!loading && !listError && messages.length === 0 && !(replyView && !query) && (
           <EmptyState icon={query ? Search : Mail} title={query ? t.noResult : t.noMessage}>
             {query ? t.tryOtherKeywords : account ? t.folderEmpty : ''}
           </EmptyState>
@@ -290,6 +367,8 @@ export function MessageList() {
             conv={c}
             showTo={folderIndex.get(`${c.latest.accountId}|${c.latest.folder}`)?.specialUse === 'sent' || folderIndex.get(`${c.latest.accountId}|${c.latest.folder}`)?.specialUse === 'drafts' || (!query && showTo)}
             place={query ? placeOf(c.latest) : undefined}
+            track={!query ? trackItems.get(c.key) : undefined}
+            trackActions={!query && trackItems.get(c.key) ? trackActionsFor(trackItems.get(c.key)!, c.key) : undefined}
             selected={isSel(c)}
             onMouseDown={onRowMouseDown(c, i)}
             onDoubleClick={onRowDoubleClick(c)}

@@ -1043,3 +1043,75 @@ export async function calendarSource(accountId: string, folder: string, uid: num
   if (!hinted || (d.size ?? 0) > MAX_INVITE_EML_BYTES) return base
   return { ...base, eml: await download(c, `${folderUrl(c, fid)}/message/${uid}/download`) }
 }
+
+// ───────────────────────────── Suivi des réponses (services/mail/tracking.ts) ─────────────────────────────
+
+/** Valeur de dossier de l'interface (alias « INBOX » ou identifiant) d'un dossier spécial, depuis le cache des dossiers */
+export async function specialFolder(accountId: string, role: 'INBOX' | 'SENT' | 'DRAFT' | 'SPAM' | 'TRASH'): Promise<string | undefined> {
+  const f = await folderByRole(ctx(accountId), role)
+  return f ? (role === 'INBOX' ? 'INBOX' : f.id) : undefined
+}
+
+/** Au-delà, la lecture des en-têtes s'arrête (bloc d'en-têtes anormalement long) */
+const MAX_HEADER_BYTES = 64 * 1024
+
+/**
+ * Bloc d'en-têtes d'un message SANS son corps : la liste de l'API ne donne aucun en-tête et le serveur ignore `Range`
+ * (vérifié le 2026-12-05). On lit donc le début du `.eml` et on coupe la connexion dès la ligne vide qui clôt les
+ * en-têtes (quelques Ko lus, même pour un message de plusieurs Mo).
+ */
+export async function rawHeaders(accountId: string, folder: string, uid: number): Promise<string> {
+  const c = ctx(accountId)
+  const fid = await folderId(c, folder)
+  const dl = new Deadline()
+  try {
+    const res = await rawCall(c, 'GET', `${folderUrl(c, fid)}/message/${uid}/download`, { timeoutMs: 20_000, deadline: dl })
+    if (!res.body) return ''
+    const reader = res.body.getReader()
+    let text = ''
+    try {
+      dl.arm(20_000)
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done || !value) break
+        text += Buffer.from(value).toString('latin1')
+        const end = text.search(/\r?\n\r?\n/)
+        if (end >= 0) return text.slice(0, end)
+        if (text.length > MAX_HEADER_BYTES) break
+      }
+    } finally {
+      await reader.cancel().catch(() => undefined)
+    }
+    return text.slice(0, MAX_HEADER_BYTES)
+  } finally {
+    dl.clear()
+  }
+}
+
+/** Adresses d'envoi d'un compte : adresse de la boîte et expéditeurs de ses signatures (= alias), en cache */
+export async function senderAddresses(accountId: string): Promise<string[]> {
+  const c = ctx(accountId)
+  const account = getAccount(accountId)
+  const out = new Set<string>()
+  if (account.mail?.email) out.add(account.mail.email.toLowerCase())
+  let list = signatureCache.get(accountId)
+  const ik = account.infomaniak
+  if (!list && ik?.mailHostingId && ik.mailboxName) {
+    const r = await ikRequest<{ signatures?: Signature[] }>(c.token, 'GET', `/1/mail_hostings/${ik.mailHostingId}/mailboxes/${encodeURIComponent(ik.mailboxName)}/signatures`)
+    list = r.signatures ?? []
+    signatureCache.set(accountId, list)
+  }
+  for (const s of list ?? []) if (s.sender) out.add(s.sender.toLowerCase())
+  return [...out]
+}
+
+/**
+ * Corps d'un message pour l'avis de l'IA (suivi des réponses) : le détail seul, sans les images intégrées ni le cache
+ * du lecteur (contrairement à `getMessage`). Renvoie le HTML ou le texte tel que fourni par l'API.
+ */
+export async function messageBody(accountId: string, folder: string, uid: number): Promise<{ from: MailAddress[]; subject: string; body: string; html: boolean }> {
+  const c = ctx(accountId)
+  const fid = await folderId(c, folder)
+  const d = await call<RawDetail>(c, 'GET', `${folderUrl(c, fid)}/message/${uid}?prefered_format=html`)
+  return { from: addr(d.from), subject: d.subject || '', body: d.body?.value ?? '', html: !/plain/i.test(d.body?.type ?? '') }
+}

@@ -53,6 +53,7 @@ async function checkAccount(accountId: string): Promise<void> {
     }
   })
   emit('mail:changed', { accountId, folder: 'INBOX', added })
+  inboxChanged(accountId)
   notifyFresh(accountId, fresh)
 }
 
@@ -62,8 +63,20 @@ async function checkApiAccount(accountId: string): Promise<void> {
   const poll = await pollInbox(accountId, previous)
   lastSignature.set(accountId, poll.signature)
   if (previous === undefined) return
-  if (poll.changed) emit('mail:changed', { accountId, folder: 'INBOX', added: poll.added })
+  if (poll.changed) {
+    emit('mail:changed', { accountId, folder: 'INBOX', added: poll.added })
+    if (poll.added.length) inboxChanged(accountId)
+  }
   notifyFresh(accountId, poll.fresh)
+}
+
+/** Abonnés aux arrivées dans la boîte de réception (suivi des réponses), sans import circulaire */
+const inboxListeners: ((accountId: string) => void)[] = []
+export function onInboxChanged(fn: (accountId: string) => void): void {
+  inboxListeners.push(fn)
+}
+function inboxChanged(accountId: string): void {
+  for (const fn of inboxListeners) fn(accountId)
 }
 
 function notifyFresh(accountId: string, fresh: MessageSummary[]): void {

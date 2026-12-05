@@ -127,6 +127,8 @@ export interface AppSettings {
     deleteInvitesAfterReply: boolean
     /** Historique cité en fin de message dans le lecteur */
     quotedHistory: QuotedHistoryMode
+    /** Suivi des réponses : vues « À répondre » et « En attente de réponse » (services/mail/tracking.ts) */
+    replyTracking: ReplyTrackingSettings
   }
   calendar: {
     weekStartsOn: 0 | 1
@@ -322,7 +324,7 @@ export interface AiSettings {
   ollamaUrl: string
 }
 
-export type AiTask = 'summarize' | 'reply' | 'improve' | 'shorten' | 'formal' | 'translate' | 'custom'
+export type AiTask = 'summarize' | 'reply' | 'improve' | 'shorten' | 'formal' | 'translate' | 'custom' | 'followup'
 
 export interface AiRequest {
   task: AiTask
@@ -408,6 +410,67 @@ export interface MessageSummary {
   references?: string[]
   /** Aperçu du texte (API Mail seulement) */
   snippet?: string
+}
+
+// ───────────────────────────── Suivi des réponses ─────────────────────────────
+
+export interface ReplyTrackingSettings {
+  /** Désactivé par défaut : aucun balayage tant qu'il ne l'est pas */
+  enabled: boolean
+  /** Comptes exclus du suivi (les nouveaux comptes sont suivis) */
+  excludedAccounts: string[]
+  /** Fenêtre examinée : messages des N derniers jours */
+  days: number
+  /** Délai avant « En attente de réponse » : D jours ouvrés après l'envoi */
+  workDays: number
+  /** Notification de relance (une seule fois par message) */
+  notifications: boolean
+  /** Avis de l'IA sur les candidats « À répondre » et brouillon de relance (le texte des messages part au fournisseur d'IA) */
+  ai: boolean
+}
+
+export type ReplyTrackKind = 'toReply' | 'awaiting'
+
+export interface ReplyTrackItem {
+  /** Clé de l'état local : `compte|Message-ID` */
+  key: string
+  kind: ReplyTrackKind
+  message: MessageSummary
+  /** Réception (à répondre), envoi ou début du suivi (en attente) */
+  since: number
+  /** En attente : fin du délai de D jours ouvrés */
+  dueAt?: number
+  /** Jours ouvrés écoulés depuis `since` */
+  workDays: number
+  /** Raison donnée par l'IA (100 caractères au plus) */
+  aiReason?: string
+  /** Suivi demandé à la main (menu ou compositeur) */
+  manual?: boolean
+}
+
+export interface ReplyTrackAccount {
+  toReply: ReplyTrackItem[]
+  /** Seulement les messages dont le délai est écoulé */
+  awaiting: ReplyTrackItem[]
+  scannedAt?: number
+  error?: string
+}
+
+export interface ReplyTrackState {
+  scanning: boolean
+  accounts: Record<string, ReplyTrackAccount>
+}
+
+export type ReplyTrackAction = { type: 'done' } | { type: 'snooze'; days: number }
+
+/** Envoi signalé par le compositeur (« Me le rappeler s'il n'y a pas de réponse ») */
+export interface ReplyTrackSentMark {
+  accountId: string
+  subject: string
+  /** Adresses À et Cc */
+  recipients: string[]
+  /** true : suivre même si les règles l'excluent ; false : ne pas suivre ce message */
+  track: boolean
 }
 
 export interface MessagePage {

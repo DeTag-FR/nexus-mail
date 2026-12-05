@@ -11,6 +11,9 @@ import type { Lang } from './i18n'
  */
 import type {
   UpdateStatus,
+  ReplyTrackAction,
+  ReplyTrackSentMark,
+  ReplyTrackState,
   AiChatRequest,
   Account,
   AccountInput,
@@ -159,6 +162,14 @@ export interface IpcContract {
   // API Infomaniak (administration de la boîte : signatures, répondeur, modèles…)
   /** Jeton saisi, ou à défaut celui déjà enregistré pour `accountId` */
   // Assistant IA
+  /** Suivi des réponses (services/mail/tracking.ts) : état calculé au dernier balayage */
+  'tracking:state': () => ReplyTrackState
+  /** auto : balayage limité à un par minute et par compte ; force : balayage immédiat ; local : recalcul sans réseau */
+  'tracking:refresh': (accountId?: string, mode?: 'auto' | 'force' | 'local') => ReplyTrackState
+  'tracking:action': (accountId: string, key: string, action: ReplyTrackAction) => ReplyTrackState
+  /** Suivi manuel d'un message : `conversationIds` = Message-ID connus de sa conversation */
+  'tracking:track': (message: MessageSummary, conversationIds: string[]) => ReplyTrackState
+  'tracking:markSent': (mark: ReplyTrackSentMark) => void
   'ai:products': (accountId?: string) => AiProduct[]
   'ai:models': (settings?: Partial<AiSettings>) => AiModel[]
   'ai:run': (request: AiRequest) => string
@@ -251,6 +262,8 @@ export interface IpcEvents {
   /** Nouveaux messages kChat détectés par le sondage (badge, notification) */
   'kchat:changed': { unread: number; mentions: number }
   'kdrive:progress': KdriveProgress
+  /** Suivi des réponses recalculé (balayage, action, réglage) */
+  'tracking:changed': ReplyTrackState
 }
 
 export type IpcChannel = keyof IpcContract

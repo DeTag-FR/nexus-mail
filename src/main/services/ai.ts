@@ -53,6 +53,9 @@ function buildMessages(r: AiRequest): ChatMessage[] {
     case 'formal':
       task = `${t.formal}${extra}\n\n---\n${text}`
       break
+    case 'followup':
+      task = `${t.followup}${extra}\n\n${t.sentMessage}\n${clip(r.context ?? r.text)}`
+      break
     case 'translate':
       task = `${t.translate(r.language?.trim() || t.defaultLanguage)}${extra}\n\n---\n${text}`
       break
@@ -160,18 +163,46 @@ function ollamaContext(messages: ChatMessage[]): number {
 
 async function runOllama(s: AiSettings, messages: ChatMessage[]): Promise<string> {
   if (!s.model) throw new Error(t.chooseModel)
-  const res = await fetchJson<{ message?: { content?: string } }>(
-    `${ollamaBase(s)}/api/chat`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      // Ollama tronque sans prévenir au-delà de sa fenêtre par défaut (souvent 4096 jetons) : on l'élargit selon
-      // la taille du texte (~3 caractères par jeton + marge pour la réponse), sans dépasser 16 384
-      body: JSON.stringify({ model: s.model, messages, stream: false, options: { temperature: 0.3, num_ctx: ollamaContext(messages) } })
-    },
-    'Ollama'
-  )
-  return res.message?.content ?? ''
+  // Ollama tronque sans prévenir au-delà de sa fenêtre par défaut (souvent 4096 jetons) : on l'élargit selon
+  // la taille du texte (~3 caractères par jeton + marge pour la réponse), sans dépasser 16 384.
+  // `think: false` : les modèles à raisonnement (Qwen3…) répondent sans réfléchir d'abord, bien plus vite ;
+  // un modèle qui refuse ce champ est rappelé sans lui (mémorisé pour la suite).
+  const request = (thinkField: boolean) =>
+    fetchJson<{ message?: { content?: string } }>(
+      `${ollamaBase(s)}/api/chat`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: s.model, messages, stream: false, ...(thinkField ? { think: false } : {}), options: { temperature: 0.3, num_ctx: ollamaContext(messages) } })
+      },
+      'Ollama'
+    )
+  const key = `${ollamaBase(s)}|${s.model}`
+  if (noThinkField.has(key)) return (await request(false)).message?.content ?? ''
+  try {
+    return (await request(true)).message?.content ?? ''
+  } catch (e) {
+    if (!/think/i.test((e as Error).message)) throw e
+    noThinkField.add(key)
+    return (await request(false)).message?.content ?? ''
+  }
+}
+
+/** Modèles Ollama qui refusent le champ `think` */
+const noThinkField = new Set<string>()
+
+/**
+ * Appel brut au fournisseur choisi (suivi des réponses : avis JSON sur un message). Lève une erreur si aucun
+ * fournisseur n'est configuré ; la réponse est nettoyée (raisonnement, clôtures) mais pas interprétée.
+ */
+export async function completeChat(system: string, user: string): Promise<string> {
+  const s = getSettings().ai
+  if (s.provider === 'none') throw new Error(t.enableAssistant)
+  const messages: ChatMessage[] = [
+    { role: 'system', content: system },
+    { role: 'user', content: user }
+  ]
+  return clean(s.provider === 'infomaniak' ? await runInfomaniak(s, messages) : await runOllama(s, messages))
 }
 
 // ───────────────────────────── Handlers ─────────────────────────────
