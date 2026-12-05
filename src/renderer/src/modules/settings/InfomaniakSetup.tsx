@@ -9,7 +9,8 @@ import { common } from '@/core/i18n'
 import { t } from './i18n'
 
 /** Accès (scopes) du jeton utilisés par Nexus, tels que les API d'Infomaniak les nomment */
-const SCOPES = ['user_info', 'workspace:mail', 'user_password', 'mail', 'drive', 'kchat', 'ai-tools']
+// Accès à cocher dans le Manager (même ordre que sa liste) : « Tout » les inclut
+const SCOPES = ['user_info', 'user_password', 'mail', 'workspace:mail', 'workspace:contact', 'workspace:calendar', 'drive', 'kchat', 'ai-tools', 'chk']
 
 const FEATURE_LABEL: Record<IkAccessFeature, () => string> = {
   profile: () => t.featProfile,
