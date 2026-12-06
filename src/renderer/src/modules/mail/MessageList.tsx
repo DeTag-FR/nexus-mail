@@ -16,6 +16,8 @@ import { common } from '@/core/i18n'
 import { REPLY_VIEW, isReplyView, trackingEnabledFor, useTracking, viewItems } from './tracking'
 import { t as tt } from './i18n-tracking'
 import { spamLabel, useSpamBadge } from './spam'
+import { triageLabel, triageTitle, useTriageBadge } from './triage'
+import { t as tTriage } from './i18n-triage'
 import { blockSender, canBlockSenders, knownContact, quickAddContact, useContactIndexLoader, useKnownContact } from './contactsLookup'
 
 function flattenFolders(list: MailFolder[], out: MailFolder[] = []): MailFolder[] {
@@ -53,6 +55,7 @@ function Row({ conv, selected, showTo, place, track, trackActions, onMouseDown, 
   const unread = conv.unread > 0
   const contact = useKnownContact(people[0]?.address)
   const spam = useSpamBadge(m)
+  const triage = useTriageBadge(m)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: 'nearest' })
@@ -89,6 +92,12 @@ function Row({ conv, selected, showTo, place, track, trackActions, onMouseDown, 
           {spam && (
             <span className={`mail-spam-badge ${spam.spam}`} title={spam.reason}>
               {spamLabel(spam)}
+            </span>
+          )}
+          {!spam && triage && (
+            <span className={`mail-triage-badge ${triage.category} ${triage.priority}`} title={triageTitle(triage)}>
+              {triage.priority === 'high' && <b aria-label={tTriage.urgent}>!</b>}
+              {triageLabel(triage)}
             </span>
           )}
           <div className="mail-row-subject truncate grow">{m.subject}</div>

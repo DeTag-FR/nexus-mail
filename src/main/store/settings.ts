@@ -34,7 +34,8 @@ export function defaultSettings(): AppSettings {
     ai: {
       provider: 'none',
       ollamaUrl: 'http://localhost:11434',
-      spam: { enabled: false, excludedAccounts: [], autoMove: false }
+      spam: { enabled: false, excludedAccounts: [], autoMove: false },
+      triage: { enabled: false, excludedAccounts: [] }
     },
     kchat: { team: '', notifications: 'mentions' },
     background: { runInBackground: true, launchAtLogin: false },

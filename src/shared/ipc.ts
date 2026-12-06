@@ -53,6 +53,7 @@ import type {
   SpamCheckRef,
   SpamCheckResult,
   SpamMoved,
+  TriageBadge,
   MessageSummary,
   MessageWindowContext,
   OutgoingAttachment,
@@ -181,6 +182,12 @@ export interface IpcContract {
   'spam:state': () => Record<string, SpamBadge>
   /** « Ce n'est pas un spam » : le verdict n'est plus montré ; renvoie les verdicts restants */
   'spam:dismiss': (key: string) => Record<string, SpamBadge>
+  /** Tri des mails (services/mail/triage.ts) : verdicts à montrer, par clé `compte|Message-ID|empreinte` (shared/spam.ts) */
+  'triage:state': () => Record<string, TriageBadge>
+  /** Écarte le badge d'un message ; renvoie les verdicts restants */
+  'triage:dismiss': (key: string) => Record<string, TriageBadge>
+  /** Trie maintenant les derniers messages de la Réception d'un compte ; renvoie le nombre de messages mis en file */
+  'triage:run': (accountId: string) => number
   'ai:products': (accountId?: string) => AiProduct[]
   'ai:models': (settings?: Partial<AiSettings>) => AiModel[]
   'ai:run': (request: AiRequest) => string
@@ -279,6 +286,8 @@ export interface IpcEvents {
   'tracking:changed': ReplyTrackState
   /** Verdicts de spam à montrer, recalculés */
   'spam:changed': Record<string, SpamBadge>
+  /** Verdicts de tri à montrer, recalculés */
+  'triage:changed': Record<string, TriageBadge>
   /** Message déplacé automatiquement dans le spam (réglage « Déplacer automatiquement ») */
   'spam:moved': SpamMoved
 }

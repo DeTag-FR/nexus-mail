@@ -324,6 +324,22 @@ export interface AiSettings {
   ollamaUrl: string
   /** Repérage des spams par l'IA (services/mail/spam.ts) */
   spam: SpamSettings
+  /** Tri des mails par l'IA (services/mail/triage.ts) */
+  triage: TriageSettings
+}
+
+export interface TriageSettings {
+  /** Désactivé par défaut : aucun mail n'est envoyé au fournisseur d'IA tant qu'il ne l'est pas */
+  enabled: boolean
+  /** Comptes exclus (les nouveaux comptes sont triés une fois la fonction activée) */
+  excludedAccounts: string[]
+}
+
+/** Verdict de tri à afficher pour un message ; `summary` est du texte, jamais du HTML */
+export interface TriageBadge {
+  category: 'action' | 'info' | 'newsletter' | 'invoice' | 'notification' | 'personal'
+  priority: 'high' | 'normal' | 'low'
+  summary: string
 }
 
 export interface SpamSettings {

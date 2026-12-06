@@ -5,6 +5,7 @@ import { common } from '@/core/i18n'
 import { t } from './i18n'
 import { t as td } from './i18n-aidiag'
 import { SpamSection } from './SpamSection'
+import { TriageSection } from './TriageSection'
 import { useAiSettings } from './useAiSettings'
 import { getLang } from '@/core/i18n'
 
@@ -135,6 +136,8 @@ export function AiSection() {
           {diag && <DiagnosticReport diag={diag} />}
         </section>
       )}
+
+      <TriageSection />
 
       <SpamSection />
 
