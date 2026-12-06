@@ -2,7 +2,7 @@ import type { AppSettings } from '@shared/types'
 import type { DeepPartial } from '@shared/ipc'
 import { JsonFile } from './jsonFile'
 
-export const DEFAULT_MODULES = ['mail', 'calendar', 'contacts', 'tasks', 'kchat', 'kdrive', 'assistant', 'settings']
+export const DEFAULT_MODULES = ['mail', 'calendar', 'contacts', 'tasks', 'kchat', 'kdrive', 'assistant', 'today', 'settings']
 
 export function defaultSettings(): AppSettings {
   return {
