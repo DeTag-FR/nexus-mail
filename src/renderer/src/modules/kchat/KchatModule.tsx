@@ -1,15 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Hash, Lock, MessageSquarePlus, MessagesSquare, Sparkles, X } from 'lucide-react'
-import type { KchatChannel, KchatUser } from '@shared/types'
-import { Avatar, Button, EmptyState, ErrorBox, IconButton, Modal, Spinner, Resizer } from '@/ui'
-import { invoke } from '@/core/ipc'
-import { useApp, toast } from '@/core/store'
-import { useHotkey, useIpcEvent } from '@/core/hooks'
+import type { KchatChannel } from '@shared/types'
+import { Avatar, Button, EmptyState, ErrorBox, IconButton, Spinner, Resizer } from '@/ui'
 import { Conversation } from './Conversation'
-import { useKchat } from './store'
+import { DirectModal } from './DirectModal'
+import { useKchat } from './useKchat'
 import { t } from './i18n'
-import { intlLocale } from '@/core/i18n'
-import { useAiEnabled } from '../mail/ai'
 import { kchatChannelContext, summarizeInAssistant } from '../assistant/context'
 import './kchat.css'
 
@@ -22,52 +18,6 @@ function ChannelItem({ c, active, onClick }: { c: KchatChannel; active: boolean;
       <span className="kc-name">{c.displayName}</span>
       {c.unread > 0 && !c.muted && <span className={`kc-badge${c.mentions > 0 ? ' mention' : ''}`}>{c.mentions > 0 ? c.mentions : c.unread}</span>}
     </button>
-  )
-}
-
-function DirectModal({ onClose, onOpen }: { onClose: () => void; onOpen: (c: KchatChannel) => void }) {
-  const [term, setTerm] = useState('')
-  const [results, setResults] = useState<KchatUser[]>([])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<unknown>()
-  useEffect(() => {
-    if (term.trim().length < 2) return setResults([])
-    let dead = false
-    const timer = setTimeout(() => {
-      setBusy(true)
-      invoke('kchat:searchUsers', term.trim())
-        .then((r) => !dead && (setResults(r), setError(undefined)))
-        .catch((e) => !dead && setError(e))
-        .finally(() => !dead && setBusy(false))
-    }, 250)
-    return () => {
-      dead = true
-      clearTimeout(timer)
-    }
-  }, [term])
-  const pick = async (u: KchatUser): Promise<void> => {
-    try {
-      onOpen(await invoke('kchat:direct', u.id))
-    } catch (e) {
-      toast.error(e)
-    }
-  }
-  return (
-    <Modal title={t.newDirect} onClose={onClose} width={420}>
-      <input autoFocus className="input" style={{ width: '100%' }} placeholder={t.searchPerson} value={term} onChange={(e) => setTerm(e.target.value)} />
-      <div className="kc-results">
-        {busy && <div className="kc-center"><Spinner /></div>}
-        <ErrorBox error={error} />
-        {results.map((u) => (
-          <button key={u.id} className="side-item kc-user" onClick={() => void pick(u)}>
-            <Avatar name={u.displayName || u.username} seed={u.id} size={24} />
-            <span className="kc-name">{u.displayName || u.username}</span>
-            <span className="kc-muted">@{u.username}</span>
-          </button>
-        ))}
-        {!busy && term.trim().length >= 2 && !results.length && !error && <div className="kc-center kc-muted">{t.noResult}</div>}
-      </div>
-    </Modal>
   )
 }
 
@@ -100,86 +50,7 @@ function Connect({ error, onConnect }: { error: unknown; onConnect: (team?: stri
 }
 
 export default function KchatModule() {
-  const { session, channels, activeId } = useKchat()
-  const setSession = useKchat((s) => s.setSession)
-  const setChannels = useKchat((s) => s.setChannels)
-  const setActive = useKchat((s) => s.setActive)
-  const nav = useApp((s) => s.nav)
-  const [connecting, setConnecting] = useState(!session)
-  const [error, setError] = useState<unknown>()
-  const [thread, setThread] = useState<string>()
-  const aiEnabled = useAiEnabled()
-  const [dmOpen, setDmOpen] = useState(false)
-  const handledSeq = useRef(0)
-  const pendingChannel = useRef<string | undefined>(undefined)
-
-  const loadChannels = useCallback(async () => {
-    try {
-      setChannels(await invoke('kchat:channels'))
-    } catch {
-      /* silencieux : sondage périodique */
-    }
-  }, [setChannels])
-
-  const connect = useCallback(
-    async (team?: string) => {
-      setConnecting(true)
-      try {
-        setSession(await invoke('kchat:connect', team))
-        setError(undefined)
-        await loadChannels()
-      } catch (e) {
-        setError(e)
-        setSession(undefined)
-      } finally {
-        setConnecting(false)
-      }
-    },
-    [setSession, loadChannels]
-  )
-
-  useEffect(() => {
-    void connect()
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (!session) return
-    const timer = setInterval(() => void loadChannels(), 30000)
-    return () => clearInterval(timer)
-  }, [session, loadChannels])
-  useIpcEvent('kchat:changed', () => void loadChannels())
-  // Pas de notification système pour le canal affiché (quand la fenêtre est active)
-  useEffect(() => {
-    void invoke('kchat:setActive', activeId ?? null).catch(() => undefined)
-  }, [activeId])
-  useEffect(() => () => void invoke('kchat:setActive', null).catch(() => undefined), [])
-  useHotkey('Escape', () => setThread(undefined), { enabled: !!thread, allowInInputs: true })
-
-  const open = (id: string): void => {
-    setActive(id)
-    setThread(undefined)
-  }
-
-  // Paramètres de navigation : { channel } ou { action: 'dm' }
-  useEffect(() => {
-    if (nav.module === 'kchat' && handledSeq.current !== nav.seq) {
-      handledSeq.current = nav.seq
-      if (nav.params?.channel) pendingChannel.current = String(nav.params.channel)
-      if (nav.params?.action === 'dm') setDmOpen(true)
-    }
-    // Canal mémorisé : ouvert dès que la session est disponible
-    if (pendingChannel.current && session) {
-      open(pendingChannel.current)
-      pendingChannel.current = undefined
-    }
-  }, [nav.seq, nav.module, session]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const groups = useMemo(() => {
-    const chans = channels.filter((c) => c.type === 'O' || c.type === 'P').sort((a, b) => a.displayName.localeCompare(b.displayName, intlLocale()))
-    const dms = channels.filter((c) => c.type === 'D' || c.type === 'G').sort((a, b) => b.lastPostAt - a.lastPostAt)
-    return { chans, dms }
-  }, [channels])
-  const active = channels.find((c) => c.id === activeId)
+  const { session, activeId, connecting, error, thread, setThread, aiEnabled, dmOpen, setDmOpen, loadChannels, connect, open, openDirect, groups, active } = useKchat()
 
   if (!session) {
     return (
@@ -249,15 +120,7 @@ export default function KchatModule() {
       </div>
 
       {dmOpen && (
-        <DirectModal
-          onClose={() => setDmOpen(false)}
-          onOpen={(c) => {
-            setDmOpen(false)
-            useKchat.getState().setChannels(useKchat.getState().channels.some((x) => x.id === c.id) ? useKchat.getState().channels : [...useKchat.getState().channels, c])
-            open(c.id)
-            void loadChannels()
-          }}
-        />
+        <DirectModal onClose={() => setDmOpen(false)} onOpen={openDirect} />
       )}
     </div>
   )
