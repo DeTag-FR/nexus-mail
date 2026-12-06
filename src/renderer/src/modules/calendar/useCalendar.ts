@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { addDays, addMonths, addWeeks, format, isSameDay, setHours, startOfDay, startOfHour, startOfWeek, addHours } from 'date-fns'
-import type { CalendarEvent, CalendarInfo, CalendarViewMode } from '@shared/types'
+import type { CalendarEvent, CalendarViewMode } from '@shared/types'
 import { invoke } from '@/core/ipc'
 import { useHotkey } from '@/core/hooks'
 import { toast, useAccounts, useApp, useSettings } from '@/core/store'

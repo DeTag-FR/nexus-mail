@@ -1,8 +1,8 @@
-import type { EventInput } from '@shared/types'
+import type { CalendarEvent, EventInput } from '@shared/types'
 import { invoke } from '@/core/ipc'
 
 /** Enregistre (création ou modification) un événement */
-export function saveEvent(input: EventInput): Promise<unknown> {
+export function saveEvent(input: EventInput): Promise<CalendarEvent> {
   return invoke('calendar:saveEvent', input)
 }
 
