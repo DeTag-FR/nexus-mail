@@ -644,3 +644,15 @@ a {
   color: var(--text);
   box-shadow: var(--shadow-sm);
 }
+
+/* ───────────────────────── Listes ───────────────────────── */
+/* .pane-header.ui-toolbar : base.css est chargé avant shell.css, il faut une spécificité supérieure à .pane-header */
+.pane-header.ui-toolbar { gap: var(--sp-2); padding-left: var(--sp-4); }
+.ui-listhead { display: flex; align-items: center; padding: 0 var(--sp-4); height: 30px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.ui-head { display: inline-flex; align-items: center; gap: var(--sp-1); border: none; background: transparent; color: var(--text-faint); font-size: var(--fs-xs); font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em; padding: 0; }
+.ui-head:hover { color: var(--text); }
+.ui-row { display: flex; align-items: center; gap: var(--sp-3); height: 38px; padding: 0 var(--sp-2); border-radius: var(--radius-sm); font-size: var(--fs-md); user-select: none; cursor: default; }
+.ui-row:hover { background: var(--bg-hover); }
+.ui-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ui-row.selected { background: var(--accent-soft); }
+.ui-note { display: flex; justify-content: center; padding: 14px; color: var(--text-muted); font-size: var(--fs-md); }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronRight, HardDrive } from 'lucide-react'
 import type { KdriveFile } from '@shared/types'
-import { Button, ErrorBox, Modal, Spinner } from '@/ui'
+import { Button, ErrorBox, ListNote, Modal, Spinner } from '@/ui'
 import { invoke } from '@/core/ipc'
 import { common } from '@/core/i18n'
 import { t } from './i18n'
@@ -96,8 +96,8 @@ export function MovePicker({
             <span className="kd-ellipsis">{displayName(f)}</span>
           </button>
         ))}
-        {loading && <div className="kd-picker-note"><Spinner /></div>}
-        {!loading && !error && !folders.length && <div className="kd-picker-note">{t.noSubfolder}</div>}
+        {loading && <ListNote><Spinner /></ListNote>}
+        {!loading && !error && !folders.length && <ListNote>{t.noSubfolder}</ListNote>}
         {hasMore && !loading && <Button size="sm" onClick={() => void load(here.id, cursor)}>{t.showMore}</Button>}
       </div>
     </Modal>

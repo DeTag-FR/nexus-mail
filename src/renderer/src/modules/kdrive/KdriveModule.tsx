@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowDown, ArrowUp, ChevronRight, Download, ExternalLink, FolderInput, FolderPlus, HardDrive, Link2, Pencil, RefreshCw, Search, Trash2,
+  ChevronRight, Download, ExternalLink, FolderInput, FolderPlus, HardDrive, Link2, Pencil, RefreshCw, Search, Trash2,
   Upload, X
 } from 'lucide-react'
 import type { KdriveDrive, KdriveFile, KdriveUploadFile } from '@shared/types'
-import { Button, EmptyState, ErrorBox, IconButton, Resizer, Spinner, confirmDialog, openDialog, promptDialog, useContextMenu, type MenuEntry } from '@/ui'
+import { Button, EmptyState, ErrorBox, IconButton, ListHead, ListHeadCell, ListNote, ListRow, Resizer, Spinner, Toolbar, confirmDialog, openDialog, promptDialog, useContextMenu, type MenuEntry } from '@/ui'
 import { invoke } from '@/core/ipc'
 import { toast } from '@/core/store'
 import { useAsync, useIpcEvent } from '@/core/hooks'
@@ -423,13 +423,6 @@ export default function KdriveModule() {
       setAsc(k === 'name')
     }
   }
-  const SortHead = ({ k, label, className }: { k: SortKey; label: string; className: string }) => (
-    <button className={`kd-head ${className}`} onClick={() => setSort(k)}>
-      {label}
-      {sortKey === k && (asc ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
-    </button>
-  )
-
   // ───────── Rendu ─────────
 
   if (drivesQ.loading && !drives.length)
@@ -506,7 +499,7 @@ export default function KdriveModule() {
         }}
         onDrop={(e) => void onDrop(e)}
       >
-        <div className="pane-header drag window-edge kd-toolbar">
+        <Toolbar>
           <div className="kd-crumbs grow">
             {searching ? (
               <span className="kd-crumb-wrap">{t.resultsFor(activeQuery)}</span>
@@ -547,7 +540,7 @@ export default function KdriveModule() {
           <Button icon={Upload} variant="primary" className="no-drag" disabled={searching || !!upload} onClick={() => void pickAndUpload()}>
             {t.uploadFiles}
           </Button>
-        </div>
+        </Toolbar>
 
         {upload && (
           <div className="kd-upload">
@@ -561,18 +554,18 @@ export default function KdriveModule() {
           </div>
         )}
 
-        <div className="kd-listhead">
-          <SortHead k="name" label={t.colName} className="kd-col-name" />
-          <SortHead k="size" label={t.colSize} className="kd-col-size" />
-          <SortHead k="modifiedAt" label={t.colModified} className="kd-col-date" />
-        </div>
+        <ListHead>
+          <ListHeadCell label={t.colName} className="kd-col-name" active={sortKey === 'name'} asc={asc} onClick={() => setSort('name')} />
+          <ListHeadCell label={t.colSize} className="kd-col-size" align="end" active={sortKey === 'size'} asc={asc} onClick={() => setSort('size')} />
+          <ListHeadCell label={t.colModified} className="kd-col-date" align="end" active={sortKey === 'modifiedAt'} asc={asc} onClick={() => setSort('modifiedAt')} />
+        </ListHead>
 
         <div className="pane-scroll kd-list" role="listbox" aria-label={t.files} aria-multiselectable="true" onClick={(e) => e.target === e.currentTarget && setSelected(new Set())}>
           <ErrorBox error={error} />
           {sorted.map((f, index) => {
             const Icon = iconFor(f)
             return (
-              <div
+              <ListRow
                 key={f.id}
                 data-row={f.id}
                 role="option"
@@ -582,7 +575,7 @@ export default function KdriveModule() {
                   return f.id === focusId ? 0 : -1
                 })()}
                 onKeyDown={(e) => onRowKey(e, f, index)}
-                className={`kd-row ${selected.has(f.id) ? 'selected' : ''}`}
+                selected={selected.has(f.id)}
                 onClick={(e) => onRowClick(e, f)}
                 onDoubleClick={() => openFile(f)}
                 onContextMenu={(e) => onRowContext(e, f)}
@@ -616,13 +609,13 @@ export default function KdriveModule() {
                 </div>
                 <div className="kd-col-size">{f.isDir || f.size === undefined ? '—' : formatSize(f.size)}</div>
                 <div className="kd-col-date">{f.modifiedAt ? formatListDate(f.modifiedAt) : '—'}</div>
-              </div>
+              </ListRow>
             )
           })}
           {loading && (
-            <div className="kd-picker-note">
+            <ListNote>
               <Spinner />
-            </div>
+            </ListNote>
           )}
           {!loading && !error && !sorted.length && (
             <EmptyState icon={searching ? Search : HardDrive} title={searching ? t.noResult : t.emptyFolder}>
@@ -630,9 +623,9 @@ export default function KdriveModule() {
             </EmptyState>
           )}
           {hasMore && !loading && (
-            <div className="kd-picker-note">
+            <ListNote>
               <Button onClick={() => void load(cursor)}>{t.showMore}</Button>
-            </div>
+            </ListNote>
           )}
         </div>
 
