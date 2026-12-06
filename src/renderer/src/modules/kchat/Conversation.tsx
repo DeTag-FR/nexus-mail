@@ -1,22 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Download, MessageSquare, Paperclip, SendHorizontal, SmilePlus, X } from 'lucide-react'
-import type { KchatPost, KchatPostPage, OutgoingAttachment } from '@shared/types'
 import { Avatar, ErrorBox, IconButton, Spinner } from '@/ui'
-import { invoke } from '@/core/ipc'
-import { toast } from '@/core/store'
 import { formatSize, locale } from '@/core/format'
 import { format, isSameDay } from 'date-fns'
 import { emojiOf, renderMessage } from './render'
 import { useKchat } from './store'
+import { useConversation } from './useConversation'
 import { t } from './i18n'
 
 const GROUP_MS = 5 * 60 * 1000
-
-function merge(prev: KchatPost[], next: KchatPost[]): KchatPost[] {
-  const map = new Map(prev.map((p) => [p.id, p]))
-  for (const p of next) map.set(p.id, p)
-  return [...map.values()].sort((a, b) => a.createAt - b.createAt)
-}
 
 function dayLabel(ts: number): string {
   return format(ts, t.dayLabelFormat, { locale })
@@ -31,15 +23,6 @@ export function Conversation({ channelId, rootId, onOpenThread, onChanged }: {
 }) {
   const session = useKchat((s) => s.session)
   const users = useKchat((s) => s.users)
-  const addUsers = useKchat((s) => s.addUsers)
-  const [posts, setPosts] = useState<KchatPost[]>([])
-  const [hasMore, setHasMore] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [loadingOlder, setLoadingOlder] = useState(false)
-  const [error, setError] = useState<unknown>()
-  const [text, setText] = useState('')
-  const [sending, setSending] = useState(false)
-  const [files, setFiles] = useState<OutgoingAttachment[]>([])
   const [dragOver, setDragOver] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -47,56 +30,8 @@ export function Conversation({ channelId, rootId, onOpenThread, onChanged }: {
   const area = useRef<HTMLTextAreaElement>(null)
   const me = session?.me
 
-  const fetchPage = useCallback(
-    (before?: string): Promise<KchatPostPage> =>
-      rootId ? invoke('kchat:thread', rootId) : invoke('kchat:posts', channelId, before),
-    [channelId, rootId]
-  )
-  const markRead = useCallback(() => {
-    if (rootId) return
-    void invoke('kchat:markRead', channelId).then(() => onChanged?.()).catch(() => undefined)
-  }, [channelId, rootId, onChanged])
-
-  // Ouverture
-  useEffect(() => {
-    let dead = false
-    setPosts([])
-    setHasMore(false)
-    setLoading(true)
-    setError(undefined)
-    stick.current = true
-    fetchPage()
-      .then((page) => {
-        if (dead) return
-        addUsers(page.users)
-        setPosts(merge([], page.posts))
-        setHasMore(!rootId && page.hasMore)
-        markRead()
-      })
-      .catch((e) => !dead && setError(e))
-      .finally(() => !dead && setLoading(false))
-    return () => {
-      dead = true
-    }
-  }, [channelId, rootId]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Sondage toutes les 5 s
-  useEffect(() => {
-    const t = setInterval(() => {
-      fetchPage()
-        .then((page) => {
-          addUsers(page.users)
-          setPosts((prev) => {
-            const known = new Set(prev.map((p) => p.id))
-            const fresh = page.posts.some((p) => !known.has(p.id))
-            if (fresh && document.hasFocus()) markRead()
-            return merge(prev, page.posts)
-          })
-        })
-        .catch(() => undefined)
-    }, 5000)
-    return () => clearInterval(t)
-  }, [fetchPage, addUsers, markRead])
+  const { posts, loading, loadingOlder, error, text, setText, sending, files, setFiles, loadOlder, pickFiles, addLocalFiles, send, react, download } =
+    useConversation({ channelId, rootId, onChanged, stick, restore })
 
   // Défilement : coller en bas, ou conserver la position après chargement d'anciens messages
   useLayoutEffect(() => {
@@ -112,68 +47,7 @@ export function Conversation({ channelId, rootId, onOpenThread, onChanged }: {
     const el = scroller.current
     if (!el) return
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-    if (el.scrollTop < 60 && hasMore && !loadingOlder && !loading && posts.length) {
-      setLoadingOlder(true)
-      restore.current = el.scrollHeight
-      fetchPage(posts[0].id)
-        .then((page) => {
-          addUsers(page.users)
-          setHasMore(page.hasMore)
-          if (!page.posts.length) restore.current = null
-          setPosts((prev) => merge(prev, page.posts))
-        })
-        .catch((e) => {
-          restore.current = null
-          toast.error(e)
-        })
-        .finally(() => setLoadingOlder(false))
-    }
-  }
-
-  const pickFiles = async (): Promise<void> => {
-    try {
-      const picked = await invoke('kchat:pickFiles')
-      setFiles((l) => [...l, ...picked].slice(0, 10))
-    } catch (e) {
-      toast.error(e)
-    }
-  }
-
-  /** Fichiers déposés ou collés : lus en mémoire (100 Mo au plus chacun) */
-  const addLocalFiles = async (list: FileList): Promise<void> => {
-    const tooBig = Array.from(list).find((f) => f.size > 100 * 1024 * 1024)
-    if (tooBig) return toast.error(t.tooBig(tooBig.name))
-    const read = await Promise.all(
-      Array.from(list).map(
-        (f) =>
-          new Promise<OutgoingAttachment>((resolve, reject) => {
-            const r = new FileReader()
-            r.onload = () => resolve({ filename: f.name || 'image.png', contentType: f.type || undefined, size: f.size, contentBase64: String(r.result).split(',')[1] })
-            r.onerror = () => reject(r.error)
-            r.readAsDataURL(f)
-          })
-      )
-    )
-    setFiles((l) => [...l, ...read].slice(0, 10))
-  }
-
-  const send = async (): Promise<void> => {
-    const msg = text.trim()
-    if ((!msg && !files.length) || sending) return
-    setSending(true)
-    try {
-      const p = await invoke('kchat:send', channelId, msg, rootId, files.length ? files : undefined)
-      stick.current = true
-      setPosts((prev) => merge(prev, [p]))
-      setText('')
-      setFiles([])
-      onChanged?.()
-    } catch (e) {
-      toast.error(e)
-    } finally {
-      setSending(false)
-      requestAnimationFrame(() => area.current?.focus())
-    }
+    if (el.scrollTop < 60) loadOlder(el.scrollHeight)
   }
 
   useLayoutEffect(() => {
@@ -183,29 +57,7 @@ export function Conversation({ channelId, rootId, onOpenThread, onChanged }: {
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`
   }, [text])
 
-  const react = (post: KchatPost, emoji: string): void => {
-    const cur = post.reactions.find((r) => r.emoji === emoji)
-    const on = !cur?.mine
-    const reactions = cur
-      ? post.reactions
-          .map((r) => (r.emoji === emoji ? { ...r, mine: on, count: r.count + (on ? 1 : -1) } : r))
-          .filter((r) => r.count > 0)
-      : [...post.reactions, { emoji, count: 1, mine: true }]
-    setPosts((prev) => prev.map((p) => (p.id === post.id ? { ...p, reactions } : p)))
-    invoke('kchat:react', post.id, emoji, on).catch((e) => {
-      toast.error(e)
-      setPosts((prev) => prev.map((p) => (p.id === post.id ? post : p)))
-    })
-  }
-
-  const download = async (id: string, name: string): Promise<void> => {
-    try {
-      const path = await invoke('kchat:downloadFile', id, name)
-      if (path) toast.success(t.fileSaved(path))
-    } catch (e) {
-      toast.error(e)
-    }
-  }
+  const focusArea = (): void => void requestAnimationFrame(() => area.current?.focus())
 
   const nameOf = (id: string): string => users[id]?.displayName || users[id]?.username || t.user
 
@@ -319,11 +171,11 @@ export function Conversation({ channelId, rootId, onOpenThread, onChanged }: {
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
-              void send()
+              void send(focusArea)
             }
           }}
         />
-        <IconButton icon={SendHorizontal} label={t.send} disabled={sending || (!text.trim() && !files.length)} onClick={() => void send()} />
+        <IconButton icon={SendHorizontal} label={t.send} disabled={sending || (!text.trim() && !files.length)} onClick={() => void send(focusArea)} />
       </div>
     </div>
   )
