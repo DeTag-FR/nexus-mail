@@ -20,6 +20,8 @@ export interface ContactActions {
   canCopy: (c: Contact) => boolean
   /** Copie possible et carnet d'origine modifiable */
   canMove: (c: Contact) => boolean
+  /** Ouvre une adresse web dans le navigateur */
+  openUrl: (url: string) => void
 }
 
 interface Props {
