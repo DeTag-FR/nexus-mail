@@ -128,14 +128,15 @@ export function ThreadReader({ conv }: { conv: Conversation }) {
     setExpanded((cur) => new Set([...cur, ...fresh]))
   }, [keys.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Lecture : après le délai habituel, tous les messages non lus du fil passent en lu (une seule fois par message,
-  // pour qu'un « marquer comme non lu » manuel ne soit pas annulé)
-  const autoRead = useRef(new Set<string>())
-  const unreadKeys = conv.messages.filter((m) => !m.seen && !autoRead.current.has(mkey(m))).map(mkey)
+  // Lecture : après le délai habituel, les messages du fil qui étaient NON LUS quand ils sont apparus passent en lu, une
+  // seule fois chacun ; un « marquer comme non lu » manuel (sur un message déjà lu ou tout juste lu) n'est jamais annulé
+  const armed = useRef(new Map<string, boolean>())
+  for (const m of conv.messages) if (!armed.current.has(mkey(m))) armed.current.set(mkey(m), !m.seen)
+  const unreadKeys = conv.messages.filter((m) => !m.seen && armed.current.get(mkey(m)) === true).map(mkey)
   useEffect(() => {
     if (!unreadKeys.length) return
     const timer = setTimeout(() => {
-      unreadKeys.forEach((k) => autoRead.current.add(k))
+      unreadKeys.forEach((k) => armed.current.set(k, false))
       void useMail.getState().setFlags(unreadKeys, { seen: true }, { exact: true })
     }, settings.mail.markAsReadDelayMs)
     return () => clearTimeout(timer)

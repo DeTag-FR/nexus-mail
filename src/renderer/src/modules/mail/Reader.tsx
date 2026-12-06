@@ -322,12 +322,21 @@ function SingleReader() {
   }
   const shownSummary = aiSummary?.key === messageKey ? aiSummary : undefined
 
-  // Marquer comme lu après un court délai
+  // Marquer comme lu après un court délai, seulement un message qui était NON LU à l'ouverture et une seule fois :
+  // un « marquer comme non lu » manuel (sur un message déjà lu ou tout juste lu) ne doit jamais être annulé
+  const autoRead = useRef<{ open?: string; armed: Map<string, boolean> }>({ armed: new Map() })
+  if (autoRead.current.open !== openKey) autoRead.current = { open: openKey, armed: new Map() }
+  if (summary && !autoRead.current.armed.has(mkey(summary))) autoRead.current.armed.set(mkey(summary), !summary.seen)
+  const armedNow = !!summary && !summary.seen && autoRead.current.armed.get(mkey(summary)) === true
   useEffect(() => {
-    if (!summary || summary.seen || !message || mkey(message) !== mkey(summary)) return
-    const timer = setTimeout(() => actions.setSeen([mkey(summary)], true), settings.mail.markAsReadDelayMs)
+    if (!summary || !armedNow || !message || mkey(message) !== mkey(summary)) return
+    const key = mkey(summary)
+    const timer = setTimeout(() => {
+      autoRead.current.armed.set(key, false)
+      actions.setSeen([key], true)
+    }, settings.mail.markAsReadDelayMs)
     return () => clearTimeout(timer)
-  }, [message, summary, actions, settings.mail.markAsReadDelayMs])
+  }, [message, summary, armedNow, actions, settings.mail.markAsReadDelayMs])
 
   if (selected.length > 1) {
     return (
