@@ -422,16 +422,41 @@ export interface AiAgentRequest {
 
 /** Une recherche faite par l'assistant, montrée sous sa réponse */
 export interface AiAgentStep {
-  tool: 'search_mail' | 'read_mail' | 'search_files' | 'search_chat' | 'list_events' | 'list_tasks'
+  tool: 'search_mail' | 'read_mail' | 'search_files' | 'search_chat' | 'list_events' | 'list_tasks' | 'propose_task' | 'propose_event' | 'propose_reply'
   /** Requête, identifiant ou plage de dates */
   arg?: string
   count: number
   error?: boolean
 }
 
+/**
+ * Action proposée par l'assistant, à confirmer : rien n'est écrit tant que l'utilisateur n'a pas cliqué.
+ * Le contenu exécuté est exactement celui qui est montré (gardé côté processus principal, retrouvé par `id`).
+ */
+export interface AiAgentProposal {
+  id: string
+  kind: 'task' | 'event' | 'reply'
+  title: string
+  /** Tâche : échéance (jour) ; événement : début (jour si `allDay`, sinon ISO) */
+  when?: string
+  /** Événement : fin (jour exclusif si `allDay`, sinon ISO) */
+  until?: string
+  allDay?: boolean
+  location?: string
+  /** Notes (tâche, événement) ou texte de la réponse (brouillon) */
+  body?: string
+  /** Réponse : destinataire affiché */
+  to?: string
+  /** Réponse : adresse de l'expéditeur quand le mail demande de répondre ailleurs (Reply-To différent) */
+  replyToFrom?: string
+  /** Liste, calendrier ou compte où l'action sera faite */
+  target?: string
+}
+
 export interface AiAgentResult {
   text: string
   steps: AiAgentStep[]
+  proposals?: AiAgentProposal[]
 }
 
 export interface AiModel {

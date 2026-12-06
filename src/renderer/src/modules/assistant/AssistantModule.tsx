@@ -1,9 +1,11 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Copy, Database, Mail, MessagesSquare, RotateCcw, SendHorizontal, Settings, Sparkles, SquarePen, X } from 'lucide-react'
+import { format } from 'date-fns'
 import type { AiAgentStep } from '@shared/types'
 import { useApp, useSettings, toast } from '@/core/store'
 import { Button, EmptyState, IconButton, Spinner } from '@/ui'
-import { SUMMARY_QUESTION, useAssistant, type AssistantMessage } from './store'
+import { locale } from '@/core/format'
+import { SUMMARY_QUESTION, useAssistant, type AssistantMessage, type AssistantProposal } from './store'
 import { common } from '@/core/i18n'
 import { t } from './i18n'
 import './assistant.css'
@@ -69,7 +71,79 @@ function stepLabel(s: AiAgentStep): string {
       return t.stepEvents(q, s.count)
     case 'list_tasks':
       return t.stepTasks(s.count)
+    case 'propose_task':
+    case 'propose_event':
+    case 'propose_reply':
+      return t.stepProposal(q)
   }
+}
+
+/** Jour `AAAA-MM-JJ` ou instant ISO, affiché dans la langue de l'interface */
+function whenLabel(v: string, allDay: boolean): string {
+  const d = allDay || /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(Number(v.slice(0, 4)), Number(v.slice(5, 7)) - 1, Number(v.slice(8, 10))) : new Date(v)
+  return Number.isNaN(d.getTime()) ? v : format(d, allDay || /^\d{4}-\d{2}-\d{2}$/.test(v) ? 'PPP' : 'PPPp', { locale })
+}
+
+/** Action proposée : montrée telle qu'elle sera exécutée, avec Confirmer / Ignorer */
+function ProposalCard({ p, messageAt }: { p: AssistantProposal; messageAt: number }) {
+  const apply = useAssistant((s) => s.applyProposal)
+  const ignore = useAssistant((s) => s.ignoreProposal)
+  const [busy, setBusy] = useState(false)
+  const confirm = (): void => {
+    setBusy(true)
+    void apply(messageAt, p.id).finally(() => setBusy(false))
+  }
+  return (
+    <div className="as-proposal">
+      <div className="as-proposal-kind faint">
+        {t.propKind(p.kind)}
+        {p.target ? ` · ${p.target}` : ''}
+      </div>
+      <div className="as-proposal-title selectable">{p.title}</div>
+      <dl className="as-proposal-fields selectable">
+        {p.kind === 'reply' && p.to && (
+          <>
+            <dt>{t.propTo}</dt>
+            <dd>{p.to}</dd>
+          </>
+        )}
+        {p.kind === 'reply' && p.replyToFrom && (
+          <>
+            <dt aria-hidden>⚠</dt>
+            <dd className="as-step-error">{t.propRedirected(p.replyToFrom)}</dd>
+          </>
+        )}
+        {p.kind === 'task' && p.when && (
+          <>
+            <dt>{t.propDue}</dt>
+            <dd>{whenLabel(p.when, true)}</dd>
+          </>
+        )}
+      </dl>
+      {p.kind === 'event' && p.when && (
+        <div className="as-proposal-when selectable">
+          {whenLabel(p.when, !!p.allDay)}
+          {p.location ? ` · ${p.location}` : ''}
+        </div>
+      )}
+      {p.body && <div className="as-proposal-body selectable">{p.body}</div>}
+      {p.status ? (
+        <div className={`as-proposal-status ${p.status === 'failed' ? 'as-step-error' : 'faint'}`}>
+          {p.status === 'done' ? t.propDone(p.kind) : p.status === 'ignored' ? t.propIgnored : t.propFailed}
+        </div>
+      ) : (
+        <div className="as-proposal-actions">
+          <Button size="sm" variant="primary" disabled={busy} onClick={confirm}>
+            {t.propConfirm(p.kind)}
+          </Button>
+          <Button size="sm" disabled={busy} onClick={() => ignore(messageAt, p.id)}>
+            {t.propCancel}
+          </Button>
+          <span className="faint as-proposal-hint">{t.propHint}</span>
+        </div>
+      )}
+    </div>
+  )
 }
 
 function Bubble({ m, last, onRetry }: { m: AssistantMessage; last: boolean; onRetry: () => void }) {
@@ -89,6 +163,9 @@ function Bubble({ m, last, onRetry }: { m: AssistantMessage; last: boolean; onRe
           ))}
         </ul>
       )}
+      {m.proposals?.map((p) => (
+        <ProposalCard key={p.id} p={p} messageAt={m.at} />
+      ))}
       <div className="as-bot-actions">
         {m.error ? (
           last && (

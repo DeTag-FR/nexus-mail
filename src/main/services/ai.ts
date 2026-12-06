@@ -7,7 +7,7 @@ import { intlLocale } from '@shared/i18n'
 import { t } from './i18n-ai'
 import { asData } from './mail/replyRules'
 import { diagnose } from './aiDiagnostic'
-import { runAgent } from './agent/agent'
+import { applyProposal, runAgent } from './agent/agent'
 
 /**
  * Assistant IA : résumer un message, proposer une réponse, retravailler un brouillon.
@@ -252,6 +252,7 @@ export const aiHandlers: Partial<Handlers> = {
   'ai:diagnose': () => diagnose(() => ollamaBase(getSettings().ai)),
 
   'ai:agent': (request) => runAgent(request),
+  'ai:agentApply': (proposalId) => applyProposal(proposalId),
 
   'ai:chat': async (request) => {
     const s = getSettings().ai

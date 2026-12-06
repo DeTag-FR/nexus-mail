@@ -193,8 +193,10 @@ export interface IpcContract {
   'ai:products': (accountId?: string) => AiProduct[]
   'ai:models': (settings?: Partial<AiSettings>) => AiModel[]
   'ai:run': (request: AiRequest) => string
-  /** Assistant à outils (Ollama) : cherche lui-même dans les mails, fichiers, discussions, agenda et tâches ; lecture seule */
+  /** Assistant à outils (Ollama) : cherche lui-même dans les mails, fichiers, discussions, agenda et tâches ; ses écritures ne sont que des PROPOSITIONS */
   'ai:agent': (request: AiAgentRequest) => AiAgentResult
+  /** Exécute une proposition de l'assistant après confirmation de l'utilisateur (tâche, événement ou brouillon de réponse) ; une seule fois */
+  'ai:agentApply': (proposalId: string) => void
   /** Réglages › Assistant IA › Diagnostic : appel d'outils, JSON imposé, embeddings, rerank, recherche kDrive (Infomaniak) */
   'ai:diagnose': () => AiDiagnostic
   /** Assistant : réponse au dernier message de la conversation (avec la discussion jointe éventuelle) */

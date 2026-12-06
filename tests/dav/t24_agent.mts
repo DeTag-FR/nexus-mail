@@ -1,7 +1,7 @@
 // Assistant à outils : validation pure des appels du modèle (src/main/services/agent/agentRules.ts).
 // Données fictives uniquement : aucun vrai mail, aucun appel réseau.
 import { check, done } from './h.mts'
-import { MAX_RANGE_DAYS, fallbackWords, mailBodyForModel, oneLine, parseDay, parseToolCall, stepArg } from '../../src/main/services/agent/agentRules.ts'
+import { MAX_RANGE_DAYS, fallbackWords, mailBodyForModel, multiLine, oneLine, parseDay, parseProposal, parseToolCall, replySubject, stepArg, textToHtml } from '../../src/main/services/agent/agentRules.ts'
 
 const ok = (name: unknown, args: unknown) => {
   const r = parseToolCall(name, args)
@@ -17,7 +17,9 @@ check('outil inconnu refusé', !!err('delete_mail', { id: 'm1' }))
 check('nom non textuel refusé', !!err(42, {}))
 check('nom absent refusé', !!err(undefined, {}))
 check('l’erreur nomme les outils disponibles', /search_mail/.test(err('x', {}) ?? ''))
-check('outil d’écriture jamais proposé', !/send|delete|move|write|create/.test(err('x', {}) ?? ''))
+check('aucun outil d’envoi ou de suppression', !/send|delete|move|write|create/.test(err('x', {}) ?? ''))
+check('les outils de proposition sont listés', /propose_task/.test(err('x', {}) ?? ''))
+check('une proposition n’est pas un outil de lecture', !!err('propose_task', { title: 'x' }))
 
 // ── Recherches ──
 check('recherche valide', JSON.stringify(ok('search_mail', { query: 'devis Pinjon' })) === '{"tool":"search_mail","query":"devis Pinjon"}', ok('search_mail', { query: 'devis Pinjon' }))
@@ -62,4 +64,50 @@ check('corps borné', mailBodyForModel('x'.repeat(5000), 100).length <= 106 && m
 check('stepArg : requête', stepArg({ tool: 'search_mail', query: 'devis' }) === 'devis')
 check('stepArg : plage', stepArg({ tool: 'list_events', from: '2026-12-07', to: '2026-12-09' }) === '2026-12-07 → 2026-12-09' && stepArg({ tool: 'list_events', from: '2026-12-07', to: '2026-12-07' }) === '2026-12-07')
 check('stepArg : tâches sans argument', stepArg({ tool: 'list_tasks' }) === undefined)
+
+// ── Propositions d'écriture ──
+const prop = (name: string, args: unknown) => {
+  const r = parseProposal(name, args)
+  return r.ok ? r.draft : undefined
+}
+const perr = (name: string, args: unknown) => {
+  const r = parseProposal(name, args)
+  return r.ok ? undefined : r.error
+}
+check('tâche valide', JSON.stringify(prop('propose_task', { title: 'Relancer Poiron', due: '2026-12-11' })) === '{"kind":"task","title":"Relancer Poiron","due":"2026-12-11"}', prop('propose_task', { title: 'Relancer Poiron', due: '2026-12-11' }))
+check('tâche sans échéance', !('due' in (prop('propose_task', { title: 'Appeler Sophie' }) as object)))
+check('tâche : échéance vide acceptée', !!prop('propose_task', { title: 'Appeler Sophie', due: '' }))
+check('tâche sans titre refusée', !!perr('propose_task', {}))
+check('tâche : titre d’un caractère refusé', !!perr('propose_task', { title: 'a' }))
+check('tâche : échéance 31 février refusée', !!perr('propose_task', { title: 'Test', due: '2026-02-31' }))
+check('tâche : échéance en texte libre refusée', !!perr('propose_task', { title: 'Test', due: 'demain' }))
+check('tâche : année hors plage refusée', !!perr('propose_task', { title: 'Test', due: '1999-01-01' }))
+check('tâche : titre borné et sur une ligne', (prop('propose_task', { title: 'a\nb'.repeat(100) }) as { title: string }).title.length === 120 && !/\n/.test((prop('propose_task', { title: 'a\nb' }) as { title: string }).title))
+check('tâche : notes bornées', ((prop('propose_task', { title: 'Test', notes: 'x'.repeat(5000) }) as { notes: string }).notes.length) === 1000)
+check('événement sans heure = journée entière, fin exclusive', JSON.stringify(prop('propose_event', { title: 'Congé', date: '2026-12-24' })) === '{"kind":"event","title":"Congé","allDay":true,"start":"2026-12-24","end":"2026-12-25"}', prop('propose_event', { title: 'Congé', date: '2026-12-24' }))
+check('journée entière : fin exclusive en fin de mois et d’année', (prop('propose_event', { title: 'Fin', date: '2026-12-31' }) as { end: string }).end === '2027-01-01')
+const ev = prop('propose_event', { title: 'Réunion', date: '2026-12-10', time: '14:30', duration_minutes: 90 }) as { allDay: boolean; start: string; end: string }
+check('événement horaire : heure locale du système', !ev.allDay && new Date(ev.start).getHours() === 14 && new Date(ev.start).getMinutes() === 30 && new Date(ev.start).getDate() === 10, ev)
+check('événement : durée 90 minutes', new Date(ev.end).getTime() - new Date(ev.start).getTime() === 90 * 60_000)
+check('événement : durée par défaut 60 minutes', (() => { const e = prop('propose_event', { title: 'Réunion', date: '2026-12-10', time: '09:00' }) as { start: string; end: string }; return new Date(e.end).getTime() - new Date(e.start).getTime() === 3_600_000 })())
+check('événement : heure 25:00 refusée', !!perr('propose_event', { title: 'Test', date: '2026-12-10', time: '25:00' }))
+check('événement : heure 9h30 refusée (format)', !!perr('propose_event', { title: 'Test', date: '2026-12-10', time: '9h30' }))
+check('événement : durée 0 refusée', !!perr('propose_event', { title: 'Test', date: '2026-12-10', time: '09:00', duration_minutes: 0 }))
+check('événement : durée de plus d’un jour refusée', !!perr('propose_event', { title: 'Test', date: '2026-12-10', time: '09:00', duration_minutes: 5000 }))
+check('événement : durée décimale refusée', !!perr('propose_event', { title: 'Test', date: '2026-12-10', time: '09:00', duration_minutes: 30.5 }))
+check('événement : date absente refusée', !!perr('propose_event', { title: 'Test' }))
+check('événement : lieu gardé', (prop('propose_event', { title: 'Test', date: '2026-12-10', location: 'Salle 2' }) as { location: string }).location === 'Salle 2')
+check('réponse valide', JSON.stringify(prop('propose_reply', { id: 'm2', body: 'Bonjour,\n\nMerci.' })) === '{"kind":"reply","mailId":"m2","body":"Bonjour,\\n\\nMerci."}', prop('propose_reply', { id: 'm2', body: 'Bonjour,\n\nMerci.' }))
+check('réponse : identifiant de chemin refusé', !!perr('propose_reply', { id: '../../etc/passwd', body: 'x ok' }))
+check('réponse : identifiant libre refusé', !!perr('propose_reply', { id: 'jean@exemple.ch', body: 'Bonjour' }))
+check('réponse : le modèle ne peut pas choisir le destinataire', !('to' in (prop('propose_reply', { id: 'm1', body: 'Bonjour', to: 'x@evil.test' }) as object)))
+check('réponse sans texte refusée', !!perr('propose_reply', { id: 'm1' }))
+check('réponse : texte borné à 4000', (prop('propose_reply', { id: 'm1', body: 'x'.repeat(9000) }) as { body: string }).body.length === 4000)
+check('proposition : arguments en JSON texte acceptés', !!prop('propose_task', '{"title":"Test ok"}'))
+check('proposition : outil inconnu refusé', !!perr('propose_delete', { id: 'm1' }))
+check('proposition : outil de lecture refusé', !!perr('search_mail', { query: 'abc' }))
+check('multiLine garde les retours à la ligne', multiLine('a\n\n\n\nb\u0000c', 50) === 'a\n\nb c')
+check('Re: ajouté une fois', replySubject('Devis') === 'Re: Devis' && replySubject('Re: Devis') === 'Re: Devis' && replySubject('RE : Devis') === 'RE : Devis' && replySubject('Ré: Devis') === 'Ré: Devis')
+check('HTML échappé, paragraphes et retours', textToHtml('Bonjour <b>&\nSalut\n\nMerci') === '<p>Bonjour &lt;b&gt;&amp;<br>Salut</p><p>Merci</p>', textToHtml('Bonjour <b>&\nSalut\n\nMerci'))
+check('HTML : pas de balise injectée', !/<script|<img/.test(textToHtml('<script>alert(1)</script><img src=x onerror=1>')))
 done()

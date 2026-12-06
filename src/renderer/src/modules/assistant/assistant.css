@@ -235,3 +235,56 @@
 .as-step-error {
   color: var(--danger);
 }
+
+.as-proposal {
+  margin-top: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-hover);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.as-proposal-kind {
+  font-size: var(--fs-xs);
+}
+.as-proposal-title {
+  font-weight: 600;
+}
+.as-proposal-fields {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px var(--sp-2);
+  font-size: var(--fs-sm);
+}
+.as-proposal-fields dt {
+  color: var(--text-faint);
+}
+.as-proposal-fields dd {
+  margin: 0;
+}
+.as-proposal-body {
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow: auto;
+  padding-top: var(--sp-1);
+  border-top: 1px solid var(--border);
+}
+.as-proposal-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+}
+.as-proposal-hint,
+.as-proposal-status {
+  font-size: var(--fs-xs);
+}
+
+.as-proposal-when {
+  font-size: var(--fs-sm);
+}

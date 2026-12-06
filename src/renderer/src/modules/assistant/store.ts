@@ -1,6 +1,7 @@
 import { create } from 'zustand'
-import type { AiAgentStep, AiChatContext, AiChatMessage } from '@shared/types'
+import type { AiAgentProposal, AiAgentStep, AiChatContext, AiChatMessage } from '@shared/types'
 import { invoke } from '@/core/ipc'
+import { toast } from '@/core/store'
 import { t } from './i18n'
 
 /**
@@ -17,6 +18,13 @@ export interface AssistantMessage extends AiChatMessage {
   error?: boolean
   /** Recherches faites par l'assistant pour répondre (assistant à outils) */
   steps?: AiAgentStep[]
+  /** Actions proposées par l'assistant : rien n'est fait tant que l'utilisateur ne confirme pas */
+  proposals?: AssistantProposal[]
+}
+
+export interface AssistantProposal extends AiAgentProposal {
+  /** Absent = en attente de confirmation */
+  status?: 'done' | 'ignored' | 'failed'
 }
 
 interface AssistantState {
@@ -26,6 +34,9 @@ interface AssistantState {
   /** Laisse l'assistant chercher lui-même dans les mails, fichiers, discussions, agenda et tâches (Ollama) */
   tools: boolean
   setTools: (on: boolean) => void
+  /** Confirme une proposition (exécutée une seule fois côté processus principal) ou l'ignore */
+  applyProposal: (messageAt: number, proposalId: string) => Promise<void>
+  ignoreProposal: (messageAt: number, proposalId: string) => void
   send: (text: string) => Promise<void>
   /** Relance la dernière question (après une erreur) */
   retry: () => Promise<void>
@@ -73,9 +84,9 @@ export const useAssistant = create<AssistantState>((set, get) => {
       const history = get().messages.filter((m) => !m.error).map(({ role, content }) => ({ role, content }))
       // Assistant à outils : seulement sans discussion jointe (qui est déjà son propre contexte)
       const useTools = get().tools && !get().context
-      const answer = useTools ? await invoke('ai:agent', { messages: history }) : { text: await invoke('ai:chat', { messages: history, context: get().context }), steps: undefined }
+      const answer = useTools ? await invoke('ai:agent', { messages: history }) : { text: await invoke('ai:chat', { messages: history, context: get().context }), steps: undefined, proposals: undefined }
       if (id !== seq) return // conversation remise à zéro entre-temps
-      set({ messages: [...get().messages, { role: 'assistant', content: answer.text, at: Date.now(), ...(answer.steps?.length ? { steps: answer.steps } : {}) }] })
+      set({ messages: [...get().messages, { role: 'assistant', content: answer.text, at: Date.now(), ...(answer.steps?.length ? { steps: answer.steps } : {}), ...(answer.proposals?.length ? { proposals: answer.proposals } : {}) }] })
     } catch (e) {
       if (id !== seq) return
       const msg = e instanceof Error ? e.message : String(e)
@@ -99,6 +110,23 @@ export const useAssistant = create<AssistantState>((set, get) => {
         /* préférence non gardée */
       }
       set({ tools: on })
+    },
+    applyProposal: async (messageAt, proposalId) => {
+      const mark = (status: AssistantProposal['status']): void => {
+        set({ messages: get().messages.map((m) => (m.at === messageAt ? { ...m, proposals: m.proposals?.map((p) => (p.id === proposalId ? { ...p, status } : p)) } : m)) })
+        save(get())
+      }
+      try {
+        await invoke('ai:agentApply', proposalId)
+        mark('done')
+      } catch (e) {
+        mark('failed')
+        toast.error(e)
+      }
+    },
+    ignoreProposal: (messageAt, proposalId) => {
+      set({ messages: get().messages.map((m) => (m.at === messageAt ? { ...m, proposals: m.proposals?.map((p) => (p.id === proposalId ? { ...p, status: 'ignored' as const } : p)) } : m)) })
+      save(get())
     },
     send: async (text) => {
       const content = text.trim()

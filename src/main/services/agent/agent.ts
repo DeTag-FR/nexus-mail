@@ -1,4 +1,5 @@
-import type { AiAgentRequest, AiAgentResult, AiAgentStep, MessageSummary } from '@shared/types'
+import { randomUUID } from 'node:crypto'
+import type { AiAgentProposal, AiAgentRequest, AiAgentResult, AiAgentStep, EventInput, MessageSummary, OutgoingMessage, TaskInput } from '@shared/types'
 import { intlLocale } from '@shared/i18n'
 import { getSettings } from '../../store/settings'
 import { listAccounts } from '../../store/accounts'
@@ -16,8 +17,15 @@ import {
   fallbackWords,
   mailBodyForModel,
   oneLine,
+  MAX_PROPOSALS,
+  PROPOSE_NAMES,
+  parseProposal,
   parseToolCall,
+  replySubject,
   stepArg,
+  textToHtml,
+  type ProposalDraft,
+  type ProposeName,
   type ToolCall,
   type ToolName
 } from './agentRules'
@@ -26,7 +34,11 @@ import {
  * Assistant à outils (étape 4 de la feuille de route IA). Le modèle (Ollama, appel d'outils vérifié) cherche lui-même
  * dans les mails, les fichiers kDrive, les discussions kChat, l'agenda et les tâches, puis répond en citant ses sources.
  *
- *  - LECTURE SEULE : aucun outil n'écrit, n'envoie ni ne supprime quoi que ce soit.
+ *  - Aucun outil n'écrit, n'envoie ni ne supprime quoi que ce soit. Les outils `propose_*` (tâche, événement, brouillon de
+ *    réponse) ne font que DÉCRIRE une action : elle est gardée ici (`pending`), montrée à l'utilisateur, et exécutée par
+ *    `applyProposal` seulement après son clic, avec exactement ce qui a été montré. Le modèle ne choisit ni le
+ *    destinataire d'une réponse (l'expéditeur du mail, par son identifiant court), ni la liste ou le calendrier.
+ *    Jamais d'envoi : une réponse n'est qu'un brouillon.
  *  - Chaque appel est validé par le code (agentRules.ts) avant exécution ; un appel invalide renvoie une erreur au modèle.
  *  - Les mails sont désignés au modèle par des identifiants courts (m1, m2…) qui ne valent que pour cette demande : il ne
  *    peut ni inventer ni fournir un chemin ou un uid.
@@ -51,7 +63,7 @@ interface Msg {
 }
 
 const prop = (description: string): Record<string, unknown> => ({ type: 'string', description })
-const def = (name: ToolName, description: string, properties: Record<string, unknown>, required: string[]): object => ({
+const def = (name: ToolName | ProposeName, description: string, properties: Record<string, unknown>, required: string[]): object => ({
   type: 'function',
   function: { name, description, parameters: { type: 'object', properties, required } }
 })
@@ -74,6 +86,20 @@ function availableTools(): object[] {
       def('list_events', 'List the calendar events between two dates (inclusive), at most 62 days.', { from: prop('First day, YYYY-MM-DD'), to: prop('Last day, YYYY-MM-DD') }, ['from', 'to']),
       def('list_tasks', 'List the open tasks, those due first.', {}, [])
     )
+  }
+  if (accounts.some((a) => a.dav?.caldavUrl)) {
+    out.push(
+      def('propose_task', 'Propose a new task. NOTHING is created until the user confirms with a button.', { title: prop('Short title of the task'), due: prop('Optional due date, YYYY-MM-DD'), notes: prop('Optional notes') }, ['title']),
+      def(
+        'propose_event',
+        'Propose a new calendar event. NOTHING is created until the user confirms with a button. Without "time" the event lasts the whole day.',
+        { title: prop('Title'), date: prop('Day, YYYY-MM-DD'), time: prop('Optional start time, local HH:MM'), duration_minutes: { type: 'number', description: 'Duration in minutes (default 60)' }, location: prop('Optional place'), notes: prop('Optional notes') },
+        ['title', 'date']
+      )
+    )
+  }
+  if (accounts.some((a) => a.mail)) {
+    out.push(def('propose_reply', 'Propose a DRAFT reply to a mail found with search_mail. It is saved as a draft, never sent, and only after the user confirms with a button. The recipient is the original sender.', { id: prop('An id returned by search_mail, like "m1"'), body: prop('Text of the reply, without quoting the original') }, ['id', 'body']))
   }
   return out
 }
@@ -133,6 +159,86 @@ async function readMail(run: Run, id: string): Promise<{ count: number; data: un
       body: mailBodyForModel(text, 3500)
     }
   }
+}
+
+// ───────────────────────────── Propositions (à confirmer par l'utilisateur) ─────────────────────────────
+
+/** Actions en attente de confirmation, retrouvées par identifiant aléatoire ; périmées après 30 min, 50 au plus */
+const pending = new Map<string, { created: number; apply: () => Promise<void> }>()
+const PENDING_TTL = 30 * 60_000
+const PENDING_MAX = 50
+
+function remember(apply: () => Promise<void>): string {
+  const now = Date.now()
+  for (const [k, v] of pending) if (now - v.created > PENDING_TTL) pending.delete(k)
+  while (pending.size >= PENDING_MAX) pending.delete(pending.keys().next().value as string)
+  const id = randomUUID()
+  pending.set(id, { created: now, apply })
+  return id
+}
+
+/** Adresse montrée EN ENTIER (jamais tronquée : la carte doit montrer le vrai destinataire) ; le nom ne peut pas simuler une adresse */
+const addressLabel = (a: { name?: string; address: string }): string => {
+  const name = a.name ? oneLine(a.name.replace(/[<>@]/g, ' '), 60) : ''
+  return name ? `${name} <${a.address}>` : a.address
+}
+const SAFE_ADDRESS = /^[^\s<>(),;:"\\]{1,64}@[^\s<>(),;:"\\]{1,255}$/
+
+/** Prépare l'action : tout est résolu ici (liste, calendrier, destinataire) pour que le clic exécute exactement ce qui est montré */
+async function prepare(run: Run, draft: ProposalDraft): Promise<AiAgentProposal> {
+  switch (draft.kind) {
+    case 'task': {
+      const list = (await tasksHandlers['tasks:listLists']!()).find((l) => !l.readOnly)
+      if (!list) throw new Error('No task list is writable.')
+      const input: TaskInput = { listId: list.id, summary: draft.title, description: draft.notes, due: draft.due, completed: false, priority: 0, categories: [] }
+      const id = remember(async () => void (await tasksHandlers['tasks:save']!(input)))
+      return { id, kind: 'task', title: draft.title, when: draft.due, body: draft.notes, target: list.name }
+    }
+    case 'event': {
+      const cal = (await calendarHandlers['calendar:listCalendars']!()).find((c) => !c.readOnly)
+      if (!cal) throw new Error('No calendar is writable.')
+      const input: EventInput = { calendarId: cal.id, summary: draft.title, description: draft.notes, location: draft.location, start: draft.start, end: draft.end, allDay: draft.allDay, alarms: [], attendees: [] }
+      const id = remember(async () => void (await calendarHandlers['calendar:saveEvent']!(input)))
+      return { id, kind: 'event', title: draft.title, when: draft.start, until: draft.end, allDay: draft.allDay, location: draft.location, body: draft.notes, target: cal.name }
+    }
+    case 'reply': {
+      const ref = run.handles.get(draft.mailId)
+      if (!ref) throw new Error(`Unknown id "${draft.mailId}": use an id returned by search_mail in this conversation.`)
+      const d = await mailHandlers['mail:getMessage']!(ref.accountId, ref.folder, ref.uid)
+      // Destinataire fixé par le code : « Répondre à » du mail, sinon son expéditeur — jamais choisi par le modèle
+      const to = d.replyTo[0] ?? d.from[0]
+      if (!to?.address || !SAFE_ADDRESS.test(to.address)) throw new Error('This mail has no usable address to reply to.')
+      const sender = d.from[0]
+      // Réponse vers une autre adresse que l'expéditeur : signalé sur la carte
+      const redirected = sender?.address && sender.address.toLowerCase() !== to.address.toLowerCase() ? sender.address.slice(0, 320) : undefined
+      const subject = replySubject(oneLine(d.subject, 200))
+      const msg: OutgoingMessage = {
+        accountId: ref.accountId,
+        to: [to],
+        cc: [],
+        bcc: [],
+        subject,
+        html: textToHtml(draft.body),
+        text: draft.body,
+        attachments: [],
+        ...(d.messageId ? { inReplyTo: d.messageId, references: [...d.references, d.messageId] } : {}),
+        replyTo: { folder: ref.folder, uid: ref.uid }
+      }
+      const id = remember(async () => void (await mailHandlers['mail:saveDraft']!(msg)))
+      return { id, kind: 'reply', title: subject, to: addressLabel(to), ...(redirected ? { replyToFrom: redirected } : {}), body: draft.body, target: listAccounts().find((a) => a.id === ref.accountId)?.name }
+    }
+  }
+}
+
+/** Exécute une proposition confirmée, une seule fois (l'identifiant est consommé) */
+export async function applyProposal(id: string): Promise<void> {
+  const p = pending.get(id)
+  if (!p || Date.now() - p.created > PENDING_TTL) {
+    pending.delete(id)
+    throw new Error(t.agentProposalExpired)
+  }
+  pending.delete(id)
+  await p.apply()
 }
 
 async function searchFiles(query: string): Promise<{ count: number; data: unknown }> {
@@ -247,6 +353,28 @@ function history(request: AiAgentRequest): Msg[] {
   return turns
 }
 
+/** Appel d'un outil `propose_*` : validé, préparé, jamais exécuté ; renvoie au modèle ce qu'il doit dire */
+async function propose(run: Run, steps: AiAgentStep[], proposals: AiAgentProposal[], tools: object[], name: string, args: unknown): Promise<string> {
+  const offered = tools.some((x) => (x as { function?: { name?: string } }).function?.name === name)
+  const fail = (error: string): string => {
+    steps.push({ tool: name as AiAgentStep['tool'], count: 0, error: true })
+    return JSON.stringify({ error })
+  }
+  if (!offered) return fail(t.agentToolUnavailable)
+  if (proposals.length >= MAX_PROPOSALS) return fail(`At most ${MAX_PROPOSALS} proposals per request.`)
+  const parsed = parseProposal(name, args)
+  if (!parsed.ok) return fail(parsed.error)
+  try {
+    const p = await prepare(run, parsed.draft)
+    proposals.push(p)
+    steps.push({ tool: name as AiAgentStep['tool'], arg: p.title, count: 1 })
+    return JSON.stringify({ status: 'proposed', note: 'Nothing has been done yet: the user must confirm with a button shown under your answer. Say what you propose, briefly, and never claim it is done.' })
+  } catch (e) {
+    console.warn(`[agent] ${name} :`, (e as Error).message)
+    return fail((e as Error).message)
+  }
+}
+
 export async function runAgent(request: AiAgentRequest): Promise<AiAgentResult> {
   const s = getSettings().ai
   if (s.provider !== 'ollama' || !s.model) throw new Error(t.agentNeedsOllama)
@@ -261,6 +389,7 @@ export async function runAgent(request: AiAgentRequest): Promise<AiAgentResult> 
   const messages: Msg[] = [{ role: 'system', content: t.agentSystem(today) }, ...turns]
   const run: Run = { handles: new Map(), next: 0 }
   const steps: AiAgentStep[] = []
+  const proposals: AiAgentProposal[] = []
   let text = ''
 
   for (let i = 0; i < MAX_STEPS && !text; i++) {
@@ -273,6 +402,10 @@ export async function runAgent(request: AiAgentRequest): Promise<AiAgentResult> 
     messages.push({ role: 'assistant', content: msg.content ?? '', tool_calls: calls })
     for (const c of calls.slice(0, MAX_CALLS_PER_TURN)) {
       const name = c.function?.name
+      if ((PROPOSE_NAMES as readonly string[]).includes(String(name))) {
+        messages.push({ role: 'tool', tool_name: String(name), content: await propose(run, steps, proposals, tools, String(name), c.function?.arguments) })
+        continue
+      }
       const parsed = parseToolCall(name, c.function?.arguments)
       let content: string
       if (!parsed.ok) {
@@ -300,5 +433,5 @@ export async function runAgent(request: AiAgentRequest): Promise<AiAgentResult> 
     text = clean((await turn(base, s.model, messages)).content ?? '')
   }
   if (!text) throw new Error(t.emptyOutput)
-  return { text, steps }
+  return { text, steps, ...(proposals.length ? { proposals } : {}) }
 }
