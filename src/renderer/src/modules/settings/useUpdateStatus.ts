@@ -9,6 +9,8 @@ export interface UpdateStatusState {
   u?: UpdateStatus
   install: () => void
   check: () => void
+  /** Ouvre un lien dans le navigateur du système */
+  openExternal: (url: string) => void
 }
 
 /** État des mises à jour : lu au montage, puis poussé par l'événement `app:update`. */
@@ -20,5 +22,6 @@ export function useUpdateStatus(): UpdateStatusState {
   useIpcEvent('app:update', setU)
   const install = (): void => void invoke('app:installUpdate')
   const check = (): void => void invoke('app:checkUpdates').then(setU).catch((e) => toast.error(e))
-  return { u, install, check }
+  const openExternal = (url: string): void => void invoke('app:openExternal', url).catch((e) => toast.error(e))
+  return { u, install, check, openExternal }
 }
