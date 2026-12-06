@@ -3,9 +3,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 10px var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-hover);
 }
 .tool-result a {
@@ -16,11 +16,11 @@
 .tool-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-2);
   min-height: 28px;
   padding: 2px 6px;
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-md);
 }
 .tool-row:hover {
   background: var(--bg-hover);
@@ -34,11 +34,11 @@
 }
 .st-files > .btn {
   align-self: flex-start;
-  margin-top: 4px;
+  margin-top: var(--sp-1);
 }
 .st-progress {
   height: 6px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--bg-hover);
   overflow: hidden;
 }
@@ -53,7 +53,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--sp-3);
   min-width: 0;
 }
 .st-options .row > .field {
