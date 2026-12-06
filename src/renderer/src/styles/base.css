@@ -31,6 +31,19 @@
   --radius-sm: 6px;
   --radius: 9px;
   --radius-lg: 14px;
+  /* échelles partagées par tous les modules */
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 18px;
+  --fs-2xl: 24px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --radius-xs: 4px;
   --titlebar-h: 44px;
   /* Largeur réservée en haut à droite aux boutons natifs de la fenêtre (0 sur macOS, voir html.win ci-dessous) */
   --window-controls-w: 0px;
