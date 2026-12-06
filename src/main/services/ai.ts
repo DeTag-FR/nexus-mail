@@ -6,6 +6,7 @@ import { infomaniakToken } from './infomaniak/token'
 import { intlLocale } from '@shared/i18n'
 import { t } from './i18n-ai'
 import { asData } from './mail/replyRules'
+import { diagnose } from './aiDiagnostic'
 
 /**
  * Assistant IA : résumer un message, proposer une réponse, retravailler un brouillon.
@@ -246,6 +247,8 @@ export const aiHandlers: Partial<Handlers> = {
     }
     return []
   },
+
+  'ai:diagnose': () => diagnose(() => ollamaBase(getSettings().ai)),
 
   'ai:chat': async (request) => {
     const s = getSettings().ai

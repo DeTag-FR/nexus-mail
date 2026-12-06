@@ -409,6 +409,27 @@ export interface AiProduct {
   name: string
 }
 
+/** Résultat d'un contrôle du diagnostic IA : ok, partiel (à surveiller), refusé, ou non testé */
+export type AiDiagStatus = 'ok' | 'warn' | 'ko' | 'skip'
+
+export interface AiDiagCheck {
+  /** tools : appel d'outils ; jsonSchema : sortie JSON imposée ; embeddings ; rerank ; contentSearch : recherche kDrive dans le contenu */
+  id: 'tools' | 'jsonSchema' | 'embeddings' | 'rerank' | 'contentSearch'
+  status: AiDiagStatus
+  /** Précision brute (nom de modèle, dimension, message d'erreur du serveur) */
+  detail?: string
+}
+
+/** Diagnostic des capacités du produit AI Tools (lecture seule, quelques appels d'essai de quelques jetons) */
+export interface AiDiagnostic {
+  /** Fournisseur testé */
+  provider: 'infomaniak' | 'ollama'
+  model?: string
+  /** Noms des modèles disponibles par type d'endpoint */
+  models: { chat: string[]; embeddings: string[]; rerank: string[] }
+  checks: AiDiagCheck[]
+}
+
 // ───────────────────────────── Mail ─────────────────────────────
 
 export type SpecialUse = 'inbox' | 'sent' | 'drafts' | 'trash' | 'junk' | 'archive' | 'flagged' | 'all'

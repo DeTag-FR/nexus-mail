@@ -1,8 +1,9 @@
-import { ExternalLink, RefreshCw } from 'lucide-react'
-import type { AiModel, AiProviderId } from '@shared/types'
+import { Check, ExternalLink, Minus, RefreshCw, TriangleAlert, X } from 'lucide-react'
+import type { AiDiagCheck, AiDiagnostic, AiModel, AiProviderId } from '@shared/types'
 import { Button, ErrorBox, Field, Segmented } from '@/ui'
 import { common } from '@/core/i18n'
 import { t } from './i18n'
+import { t as td } from './i18n-aidiag'
 import { SpamSection } from './SpamSection'
 import { useAiSettings } from './useAiSettings'
 import { getLang } from '@/core/i18n'
@@ -15,7 +16,7 @@ const AI_TOOLS_URL = `https://www.infomaniak.com/${getLang() === 'fr' ? 'fr/hebe
  * Les modèles sont chargés depuis le fournisseur choisi.
  */
 export function AiSection() {
-  const { s, accounts, update, products, models, url, setUrl, busy, error, loadModels, saveUrl, test, changeProvider, openExternal } = useAiSettings()
+  const { s, accounts, update, products, models, url, setUrl, busy, error, loadModels, saveUrl, test, diag, diagBusy, diagError, runDiagnostic, copyDiagnostic, changeProvider, openExternal } = useAiSettings()
 
   return (
     <div className="col" style={{ gap: 26 }}>
@@ -118,6 +119,23 @@ export function AiSection() {
         </section>
       )}
 
+      {(s.provider === 'ollama' || accounts.length > 0) && (
+        <section>
+          <h2>{td.title}</h2>
+          <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
+            {td.hint}
+          </p>
+          <div className="row" style={{ gap: 10 }}>
+            <Button loading={diagBusy} onClick={() => void runDiagnostic()}>
+              {td.run}
+            </Button>
+            {diag && <Button onClick={copyDiagnostic}>{td.copy}</Button>}
+          </div>
+          <ErrorBox error={diagError} />
+          {diag && <DiagnosticReport diag={diag} />}
+        </section>
+      )}
+
       <SpamSection />
 
       <ErrorBox error={error} />
@@ -150,5 +168,34 @@ function ModelPicker({
         {onReload && <Button icon={RefreshCw} loading={busy} onClick={onReload} aria-label={t.reloadModels} />}
       </div>
     </Field>
+  )
+}
+
+const DIAG_ICON = { ok: Check, warn: TriangleAlert, ko: X, skip: Minus } as const
+const DIAG_COLOR = { ok: 'var(--success)', warn: 'var(--warning)', ko: 'var(--danger)', skip: 'var(--text-faint)' } as const
+
+function DiagnosticReport({ diag }: { diag: AiDiagnostic }) {
+  const { chat, embeddings, rerank } = diag.models
+  return (
+    <div className="col" style={{ gap: 8, marginTop: 12 }}>
+      <span className="muted" style={{ fontSize: 12.5 }}>
+        {td.models(chat.length, embeddings.length, rerank.length)}
+      </span>
+      <div className="settings-rows">
+        {diag.checks.map((c: AiDiagCheck) => {
+          const Icon = DIAG_ICON[c.status]
+          return (
+            <div className="settings-row" key={c.id}>
+              <span>{td[c.id]}</span>
+              <span className="row" style={{ gap: 6, color: DIAG_COLOR[c.status], fontSize: 12.5 }} title={c.detail}>
+                <Icon size={14} aria-hidden />
+                {td[c.status]}
+                {c.detail && <span className="muted">· {c.detail}</span>}
+              </span>
+            </div>
+          )
+        })}
+      </div>
+    </div>
   )
 }

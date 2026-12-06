@@ -74,6 +74,8 @@ export const t = defineMessages({
     soon: 'bientôt',
     productName: (id: number) => `AI Tools n° ${id}`,
     enableAssistant: 'Activez l’assistant IA dans Réglages › Assistant IA.',
+    diagNoProduct: 'Aucun produit AI Tools sur ce compte Infomaniak.',
+    diagNoChatModel: 'Aucun modèle de chat disponible sur ce produit.',
     askFirst: 'Écrivez d’abord votre question.',
     emptyOutput: 'Le modèle n’a rien renvoyé.',
     nothingToProcess: 'Rien à traiter : le texte est vide.'
@@ -142,6 +144,8 @@ export const t = defineMessages({
     soon: 'bald',
     productName: (id: number) => `AI Tools Nr. ${id}`,
     enableAssistant: 'Aktivieren Sie den KI-Assistenten unter Einstellungen › KI-Assistent.',
+    diagNoProduct: 'Kein AI-Tools-Produkt für dieses Infomaniak-Konto.',
+    diagNoChatModel: 'Für dieses Produkt ist kein Chat-Modell verfügbar.',
     askFirst: 'Schreiben Sie zuerst Ihre Frage.',
     emptyOutput: 'Das Modell hat nichts zurückgegeben.',
     nothingToProcess: 'Nichts zu verarbeiten: Der Text ist leer.'
@@ -210,6 +214,8 @@ export const t = defineMessages({
     soon: 'presto',
     productName: (id: number) => `AI Tools n. ${id}`,
     enableAssistant: 'Attiva l’assistente IA in Impostazioni › Assistente IA.',
+    diagNoProduct: 'Nessun prodotto AI Tools su questo account Infomaniak.',
+    diagNoChatModel: 'Nessun modello di chat disponibile su questo prodotto.',
     askFirst: 'Scrivi prima la tua domanda.',
     emptyOutput: 'Il modello non ha restituito nulla.',
     nothingToProcess: 'Niente da elaborare: il testo è vuoto.'
@@ -278,6 +284,8 @@ export const t = defineMessages({
     soon: 'soon',
     productName: (id: number) => `AI Tools no. ${id}`,
     enableAssistant: 'Turn on the AI assistant in Settings › AI assistant.',
+    diagNoProduct: 'No AI Tools product on this Infomaniak account.',
+    diagNoChatModel: 'No chat model available on this product.',
     askFirst: 'Write your question first.',
     emptyOutput: 'The model returned nothing.',
     nothingToProcess: 'Nothing to process: the text is empty.'

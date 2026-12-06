@@ -29,6 +29,7 @@ import type {
   EventRangeQuery,
   FlagChange,
   IkAutoReply,
+  AiDiagnostic,
   AiModel,
   AiProduct,
   AiRequest,
@@ -183,6 +184,8 @@ export interface IpcContract {
   'ai:products': (accountId?: string) => AiProduct[]
   'ai:models': (settings?: Partial<AiSettings>) => AiModel[]
   'ai:run': (request: AiRequest) => string
+  /** Réglages › Assistant IA › Diagnostic : appel d'outils, JSON imposé, embeddings, rerank, recherche kDrive (Infomaniak) */
+  'ai:diagnose': () => AiDiagnostic
   /** Assistant : réponse au dernier message de la conversation (avec la discussion jointe éventuelle) */
   'ai:chat': (request: AiChatRequest) => string
 
