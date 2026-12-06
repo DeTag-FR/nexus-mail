@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, addMinutes, format, parse } from 'date-fns'
 import { Video, X } from 'lucide-react'
 import type { Attendee, CalendarEvent, CalendarInfo } from '@shared/types'
-import { invoke } from '@/core/ipc'
 import { useDebounced, useHotkey } from '@/core/hooks'
 import { isValidEmail, locale } from '@/core/format'
 import { toast, useApp, useSettings } from '@/core/store'
 import { Button, Field, Modal, Toggle } from '@/ui'
 import { openCategoryDialog } from './CategoryDialog'
+import { autocompleteContacts, saveEvent } from './useEventEditor'
 import { common } from '@/core/i18n'
 import { t } from './i18n'
 import {
@@ -148,7 +148,7 @@ export function EventEditor({
     }
     setSaving(true)
     try {
-      await invoke('calendar:saveEvent', {
+      await saveEvent({
         calendarId,
         url: ev?.url,
         etag: ev?.etag,
@@ -427,7 +427,7 @@ function AttendeeInput({
   useEffect(() => {
     if (q.length < 2) return setSuggestions([])
     const id = ++seq.current
-    invoke('contacts:autocomplete', q)
+    autocompleteContacts(q)
       .then((r) => id === seq.current && setSuggestions(r.filter((s) => !value.some((a) => a.email.toLowerCase() === s.address.toLowerCase())).slice(0, 6)))
       .catch(() => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps
