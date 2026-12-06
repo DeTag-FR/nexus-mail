@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react'
 import { Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-react'
 import type { IkAutoReply, IkSnippet } from '@shared/types'
 import { invoke } from '@/core/ipc'
-import { useAsync } from '@/core/hooks'
 import { toast, useAccounts } from '@/core/store'
 import { Button, EmptyState, ErrorBox, Field, IconButton, Modal, Spinner, Toggle, confirmDialog } from '@/ui'
 import { formatSize } from '@/core/format'
 import { common } from '@/core/i18n'
 import { t } from './i18n'
+import { useAccountTools } from './useAccountTools'
 
 function toLocalInput(ts?: number): string {
   if (!ts) return ''
@@ -154,12 +154,8 @@ function SendersEditor({ label, values, onSave }: { label: string; values: strin
 }
 
 function AccountTools({ accountId }: { accountId: string }) {
-  const info = useAsync(() => invoke('infomaniak:mailboxInfo', accountId), [accountId])
-  const replies = useAsync(() => invoke('infomaniak:autoReplies', accountId), [accountId])
-  const snippets = useAsync(() => invoke('infomaniak:snippets', accountId), [accountId])
-  const signatures = useAsync(() => invoke('infomaniak:signatures', accountId), [accountId])
-  const [editReply, setEditReply] = useState<IkAutoReply | 'new' | null>(null)
-  const [editSnippet, setEditSnippet] = useState<IkSnippet | 'new' | null>(null)
+  const { info, replies, snippets, signatures, editReply, setEditReply, editSnippet, setEditSnippet, setAutoReplyActive, deleteSnippet, updateSenders, emptyFolder } =
+    useAccountTools(accountId)
 
   if (info.error) return <ErrorBox error={info.error} />
   if (info.loading && !info.data) return <Spinner />
@@ -192,15 +188,7 @@ function AccountTools({ accountId }: { accountId: string }) {
               <Toggle
                 checked={r.isActive}
                 label={t.enableAutoReply(r.name)}
-                onChange={async (v) => {
-                  try {
-                    await invoke('infomaniak:setAutoReplyActive', accountId, r.id, v)
-                    await replies.reload()
-                    toast.success(v ? t.autoReplyOn : t.autoReplyOff)
-                  } catch (e) {
-                    toast.error(e)
-                  }
-                }}
+                onChange={(v) => setAutoReplyActive(r, v)}
               />
             </div>
           ))}
@@ -228,12 +216,7 @@ function AccountTools({ accountId }: { accountId: string }) {
                 label={common.delete}
                 onClick={async () => {
                   if (!(await confirmDialog({ title: t.deleteSnippetTitle(s.title), danger: true, confirmLabel: common.delete }))) return
-                  try {
-                    await invoke('infomaniak:deleteSnippet', accountId, s.id)
-                    await snippets.reload()
-                  } catch (e) {
-                    toast.error(e)
-                  }
+                  await deleteSnippet(s)
                 }}
               />
             </div>
@@ -269,18 +252,12 @@ function AccountTools({ accountId }: { accountId: string }) {
             <SendersEditor
               label={t.alwaysAllowed}
               values={info.data.authorizedSenders}
-              onSave={async (v) => {
-                await invoke('infomaniak:updateSenders', accountId, { authorized: v })
-                await info.reload()
-              }}
+              onSave={(v) => updateSenders({ authorized: v })}
             />
             <SendersEditor
               label={t.blocked}
               values={info.data.blockedSenders}
-              onSave={async (v) => {
-                await invoke('infomaniak:updateSenders', accountId, { blocked: v })
-                await info.reload()
-              }}
+              onSave={(v) => updateSenders({ blocked: v })}
             />
           </div>
         </section>
@@ -298,12 +275,7 @@ function AccountTools({ accountId }: { accountId: string }) {
               icon={w === 'spam' ? ShieldAlert : Trash2}
               onClick={async () => {
                 if (!(await confirmDialog({ title: w === 'spam' ? t.emptySpamTitle : t.emptyTrashTitle, message: t.irreversible, danger: true, confirmLabel: t.empty }))) return
-                try {
-                  await invoke('infomaniak:emptyFolder', accountId, w)
-                  toast.success(t.done)
-                } catch (e) {
-                  toast.error(e)
-                }
+                await emptyFolder(w)
               }}
             >
               {w === 'spam' ? t.emptySpam : t.emptyTrash}

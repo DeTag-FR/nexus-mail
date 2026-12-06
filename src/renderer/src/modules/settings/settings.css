@@ -1,10 +1,10 @@
 .settings-content {
   max-width: 760px;
   margin: 0 auto;
-  padding: 24px 32px 60px;
+  padding: var(--sp-5) 32px 60px;
 }
 .settings-content h2 {
-  font-size: 18px;
+  font-size: var(--fs-xl);
   font-weight: 650;
   margin: 0 0 14px;
 }
@@ -37,7 +37,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 10px var(--sp-3);
   background: var(--bg-elev);
 }
 .settings-list-item + .settings-list-item {
@@ -50,7 +50,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 16px;
+  padding: var(--sp-4);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-elev);
@@ -59,13 +59,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--sp-4);
 }
 .settings-note {
-  padding: 10px 12px;
+  padding: 10px var(--sp-3);
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   line-height: 1.5;
 }
 .settings-stats {
@@ -77,17 +77,17 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 10px 12px;
+  padding: 10px var(--sp-3);
   border-radius: var(--radius);
   background: var(--bg-active);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .link-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--sp-1);
   border: none;
   background: transparent;
   padding: 0;
@@ -105,8 +105,8 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
-  padding: 14px 16px;
+  gap: var(--sp-1);
+  padding: 14px var(--sp-4);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-elev);
@@ -118,12 +118,12 @@
 }
 .provider-name {
   font-weight: 650;
-  font-size: 14.5px;
+  font-size: var(--fs-lg);
 }
 .form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px 16px;
+  gap: var(--sp-3) var(--sp-4);
 }
 .form-section {
   border-top: 1px solid var(--border);
@@ -133,7 +133,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-bottom: var(--sp-3);
 }
 .color-swatch {
   width: 20px;
@@ -161,7 +161,7 @@
 .setup-need {
   display: flex;
   gap: 10px;
-  padding: 12px;
+  padding: var(--sp-3);
   border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--bg-active);
@@ -175,33 +175,33 @@ label.settings-list-item {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 6px;
+  gap: var(--sp-1) 6px;
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 .setup-scopes code {
   padding: 1px 6px;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   background: var(--bg-hover);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
 }
 .setup-access {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 12px;
+  padding: 10px var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
 }
 .setup-access-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--sp-2);
 }
 .setup-access-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
+  gap: var(--sp-2);
+  font-size: var(--fs-md);
 }

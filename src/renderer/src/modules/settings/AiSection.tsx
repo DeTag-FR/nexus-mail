@@ -1,12 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
 import { ExternalLink, RefreshCw } from 'lucide-react'
-import type { AiModel, AiProduct, AiProviderId } from '@shared/types'
-import { invoke } from '@/core/ipc'
-import { toast, useApp, useSettings } from '@/core/store'
+import type { AiModel, AiProviderId } from '@shared/types'
 import { Button, ErrorBox, Field, Segmented } from '@/ui'
 import { common } from '@/core/i18n'
 import { t } from './i18n'
 import { SpamSection } from './SpamSection'
+import { useAiSettings } from './useAiSettings'
 import { getLang } from '@/core/i18n'
 
 // Page AI Tools d'Infomaniak dans la langue de l'interface
@@ -17,77 +15,7 @@ const AI_TOOLS_URL = `https://www.infomaniak.com/${getLang() === 'fr' ? 'fr/hebe
  * Les modèles sont chargés depuis le fournisseur choisi.
  */
 export function AiSection() {
-  const s = useSettings().ai
-  const accounts = useApp((st) => st.accounts).filter((a) => a.provider === 'infomaniak' && a.hasSecrets?.apiToken)
-  const update = useApp((st) => st.updateSettings)
-  const [products, setProducts] = useState<AiProduct[]>()
-  const [models, setModels] = useState<AiModel[]>()
-  const [url, setUrl] = useState(s.ollamaUrl)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<unknown>()
-
-  // Seule la dernière demande compte : une réponse lente d'un autre fournisseur est ignorée
-  const seq = useRef(0)
-  const current = () => useApp.getState().settings!.ai
-
-  const loadModels = async (override: { provider: AiProviderId; ollamaUrl?: string }): Promise<void> => {
-    const mine = ++seq.current
-    setBusy(true)
-    setError(undefined)
-    try {
-      const list = await invoke('ai:models', override)
-      if (mine !== seq.current || current().provider !== override.provider) return
-      setModels(list)
-      if (list.length && !list.some((m) => m.id === current().model)) await update({ ai: { model: list[0].id } })
-    } catch (e) {
-      if (mine !== seq.current) return
-      setModels(undefined)
-      setError(e)
-    } finally {
-      if (mine === seq.current) setBusy(false)
-    }
-  }
-
-  // Infomaniak : produits AI Tools du compte, puis modèles
-  useEffect(() => {
-    if (s.provider !== 'infomaniak' || !accounts.length) return
-    setProducts(undefined)
-    setError(undefined)
-    invoke('ai:products', s.infomaniakAccountId)
-      .then(async (list) => {
-        if (current().provider !== 'infomaniak') return
-        setProducts(list)
-        if (list.length && !list.some((p) => p.id === current().infomaniakProductId)) await update({ ai: { infomaniakProductId: list[0].id } })
-      })
-      .catch((e) => current().provider === 'infomaniak' && setError(e))
-    void loadModels({ provider: 'infomaniak' })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.provider, s.infomaniakAccountId])
-
-  // Ollama : modèles du serveur enregistré
-  useEffect(() => {
-    if (s.provider === 'ollama') void loadModels({ provider: 'ollama', ollamaUrl: s.ollamaUrl })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.provider, s.ollamaUrl])
-
-  const saveUrl = async (): Promise<void> => {
-    const v = url.trim()
-    if (v === s.ollamaUrl) return loadModels({ provider: 'ollama', ollamaUrl: v })
-    await update({ ai: { ollamaUrl: v } })
-  }
-
-  const test = async (): Promise<void> => {
-    setBusy(true)
-    setError(undefined)
-    try {
-      const out = await invoke('ai:run', { task: 'custom', text: t.aiTestText, instructions: t.aiTestInstructions })
-      toast.success(t.aiTestOk(out.slice(0, 40)))
-    } catch (e) {
-      setError(e)
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { s, accounts, update, products, models, url, setUrl, busy, error, loadModels, saveUrl, test, changeProvider, openExternal } = useAiSettings()
 
   return (
     <div className="col" style={{ gap: 26 }}>
@@ -101,13 +29,7 @@ export function AiSection() {
             <span>{t.provider}</span>
             <Segmented<AiProviderId>
               value={s.provider}
-              onChange={(provider) => {
-                seq.current++
-                setBusy(false)
-                setModels(undefined)
-                setError(undefined)
-                void update({ ai: { provider, model: undefined } })
-              }}
+              onChange={changeProvider}
               options={[
                 { value: 'none', label: t.providerNone },
                 { value: 'infomaniak', label: 'Infomaniak AI' },
@@ -141,7 +63,7 @@ export function AiSection() {
                     <span className="muted" style={{ fontSize: 12.5 }}>
                       {t.noAiProductHint}
                     </span>
-                    <button className="link-btn" onClick={() => invoke('app:openExternal', AI_TOOLS_URL)}>
+                    <button className="link-btn" onClick={() => openExternal(AI_TOOLS_URL)}>
                       {t.discoverAiTools} <ExternalLink size={11} />
                     </button>
                   </div>
