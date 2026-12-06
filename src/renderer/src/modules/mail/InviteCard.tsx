@@ -1,13 +1,10 @@
-import { useEffect, useState } from 'react'
 import { addDays, format, isSameDay, parseISO } from 'date-fns'
 import { AlertTriangle, CalendarCheck, CalendarDays, CalendarPlus, CalendarX, Check, HelpCircle, MapPin, Repeat, User, Users, X } from 'lucide-react'
-import type { Attendee, CalendarInfo, InviteInfo, InviteResponse, MessageDetail } from '@shared/types'
-import { invoke } from '@/core/ipc'
+import type { Attendee, CalendarInfo, InviteInfo, MessageDetail } from '@shared/types'
 import { locale } from '@/core/format'
-import { toast, useApp } from '@/core/store'
-import { findSpecial, mkey, useMail } from './store'
-import { useAsync } from '@/core/hooks'
-import { Button, ErrorBox, confirmDialog } from '@/ui'
+import { useApp } from '@/core/store'
+import { Button, ErrorBox } from '@/ui'
+import { useInvite } from './useInvite'
 import { t } from './i18n-reader'
 
 /**
@@ -15,8 +12,6 @@ import { t } from './i18n-reader'
  * REQUEST → Accepter / Peut-être / Refuser ; CANCEL → retirer du calendrier ; REPLY → reporter la réponse ;
  * PUBLISH → ajouter au calendrier. Ne s'affiche pas (rien pendant le chargement) pour un message sans invitation.
  */
-
-const SEND_REPLY_KEY = 'nexus.invite.sendReply'
 
 /** Libellé d'un statut de participant (ACCEPTED…) ; un statut inconnu est affiché tel quel */
 function statusLabel(status: string): string {
@@ -74,88 +69,11 @@ function attendeeSummary(list: Attendee[]): string {
   return `${t.attendeeCount(list.length)}${parts.length ? ' · ' + parts.join(', ') : ''}`
 }
 
-/** Actions après lesquelles le mail d'invitation part à la corbeille */
-const DISCARD_AFTER = new Set(['ACCEPTED', 'TENTATIVE', 'DECLINED', 'cancel'])
-
 export function InviteCard({ message }: { message: MessageDetail }) {
-  const { accountId, folder, uid } = message
-  const state = useAsync(() => invoke('mail:getInvite', accountId, folder, uid), [accountId, folder, uid])
-  const info = state.data
-  const [busy, setBusy] = useState<string>()
-  const [chosen, setChosen] = useState<InviteResponse>()
-  const [sendReply, setSendReply] = useState(() => localStorage.getItem(SEND_REPLY_KEY) !== '0')
-  const [comment, setComment] = useState('')
-  const [calendarId, setCalendarId] = useState<string>()
-  const wantsCalendars = !!info && (info.method === 'REQUEST' || info.method === 'PUBLISH') && !info.organizerIsSelf
-  const cals = useAsync(
-    async () => (await invoke('calendar:listCalendars')).filter((c: CalendarInfo) => !c.readOnly),
-    [wantsCalendars],
-    { enabled: wantsCalendars }
-  )
-
-  useEffect(() => {
-    setChosen(undefined)
-    setComment('')
-    setCalendarId(undefined)
-  }, [accountId, folder, uid])
+  const { state, info, busy, chosen, sendReply, setSendReply, comment, setComment, calendarId, setCalendarId, cals, respond, apply, forceCancel } = useInvite(message)
 
   if (state.error) return <ErrorBox error={state.error} />
   if (!info) return null
-
-  /**
-   * Après une réponse (ou une annulation reportée), l'invitation n'a plus d'utilité : à la corbeille
-   * (réglage « mail.deleteInvitesAfterReply »). Jamais de suppression définitive : rien si elle y est déjà.
-   */
-  const discard = async (): Promise<boolean> => {
-    if (!useApp.getState().settings?.mail.deleteInvitesAfterReply) return false
-    const trash = findSpecial(useMail.getState().folders[accountId], 'trash')
-    if (!trash || trash.path === folder) return false
-    await useMail.getState().remove([mkey(message)], { exact: true })
-    return true
-  }
-
-  const run = async (key: string, fn: () => Promise<InviteInfo>, done: string): Promise<void> => {
-    setBusy(key)
-    try {
-      state.setData(await fn())
-      const discarded = DISCARD_AFTER.has(key) && (await discard())
-      toast.success(discarded ? t.discarded(done) : done)
-    } catch (e) {
-      toast.error(e)
-    } finally {
-      setBusy(undefined)
-    }
-  }
-
-  const respond = (r: InviteResponse): void => {
-    const target = calendarId ?? info.defaultCalendarId
-    void run(
-      r,
-      async () => {
-        const next = await invoke('mail:respondInvite', accountId, folder, uid, r, { calendarId: info.existing ? undefined : target, comment: comment.trim() || undefined, sendReply: sendReply && !!info.organizer })
-        setChosen(r)
-        return next
-      },
-      r === 'DECLINED'
-        ? sendReply ? t.declinedSent : t.declined
-        : sendReply ? t.repliedAndUpdated : t.calendarUpdated
-    )
-  }
-
-  const apply = (key: string, done: string, force?: boolean): void =>
-    void run(key, () => invoke('mail:applyInvite', accountId, folder, uid, { calendarId: calendarId ?? info.defaultCalendarId, force }), done)
-
-  // Annulation jugée périmée : les copies modifiées par d'anciennes versions de Nexus ont pu voir leur SEQUENCE augmenter
-  // localement ; l'utilisateur peut donc retirer l'événement malgré tout, après confirmation
-  const forceCancel = async (): Promise<void> => {
-    const ok = await confirmDialog({
-      title: t.forceTitle,
-      message: t.forceMessage,
-      confirmLabel: t.remove,
-      danger: true
-    })
-    if (ok) apply('cancel', t.removedFromCalendar, true)
-  }
 
   const showInCalendar = (): void => {
     if (info.start) useApp.getState().navigate('calendar', { date: info.start })
@@ -252,7 +170,7 @@ export function InviteCard({ message }: { message: MessageDetail }) {
       )}
       {info.outdated && cancelled && info.existing && (info.recurrenceId ? info.existing.occurrencePresent : true) && (
         <div className="mail-invite-actions">
-          <Button size="sm" variant="ghost" icon={CalendarX} loading={busy === 'cancel'} disabled={!!busy} onClick={() => void forceCancel()}>
+          <Button size="sm" variant="ghost" icon={CalendarX} loading={busy === 'cancel'} disabled={!!busy} onClick={() => void forceCancel(info)}>
             {t.removeAnyway}
           </Button>
         </div>
@@ -281,10 +199,7 @@ export function InviteCard({ message }: { message: MessageDetail }) {
                   type="checkbox"
                   className="checkbox"
                   checked={sendReply}
-                  onChange={(e) => {
-                    setSendReply(e.target.checked)
-                    localStorage.setItem(SEND_REPLY_KEY, e.target.checked ? '1' : '0')
-                  }}
+                  onChange={(e) => setSendReply(e.target.checked)}
                 />
                 {t.sendReplyToOrganiser}
               </label>
@@ -300,13 +215,13 @@ export function InviteCard({ message }: { message: MessageDetail }) {
             />
           )}
           <div className="mail-invite-actions">
-            <Button size="sm" icon={Check} variant={current === 'ACCEPTED' ? 'primary' : 'default'} loading={busy === 'ACCEPTED'} disabled={!!busy} onClick={() => respond('ACCEPTED')}>
+            <Button size="sm" icon={Check} variant={current === 'ACCEPTED' ? 'primary' : 'default'} loading={busy === 'ACCEPTED'} disabled={!!busy} onClick={() => respond(info, 'ACCEPTED')}>
               {t.accept}
             </Button>
-            <Button size="sm" icon={HelpCircle} variant={current === 'TENTATIVE' ? 'primary' : 'default'} loading={busy === 'TENTATIVE'} disabled={!!busy} onClick={() => respond('TENTATIVE')}>
+            <Button size="sm" icon={HelpCircle} variant={current === 'TENTATIVE' ? 'primary' : 'default'} loading={busy === 'TENTATIVE'} disabled={!!busy} onClick={() => respond(info, 'TENTATIVE')}>
               {t.maybe}
             </Button>
-            <Button size="sm" icon={X} variant={current === 'DECLINED' ? 'danger' : 'default'} loading={busy === 'DECLINED'} disabled={!!busy} onClick={() => respond('DECLINED')}>
+            <Button size="sm" icon={X} variant={current === 'DECLINED' ? 'danger' : 'default'} loading={busy === 'DECLINED'} disabled={!!busy} onClick={() => respond(info, 'DECLINED')}>
               {t.decline}
             </Button>
             <span className="spacer" />
@@ -324,7 +239,7 @@ export function InviteCard({ message }: { message: MessageDetail }) {
       {cancelled && !info.outdated && (
         <div className="mail-invite-actions">
           {info.existing && (info.recurrenceId ? info.existing.occurrencePresent : true) ? (
-            <Button size="sm" variant="danger" icon={CalendarX} loading={busy === 'cancel'} disabled={!!busy} onClick={() => apply('cancel', t.removedFromCalendar)}>
+            <Button size="sm" variant="danger" icon={CalendarX} loading={busy === 'cancel'} disabled={!!busy} onClick={() => apply(info, 'cancel', t.removedFromCalendar)}>
               {t.removeFromCalendar}
             </Button>
           ) : (
@@ -342,7 +257,7 @@ export function InviteCard({ message }: { message: MessageDetail }) {
           {info.organizerIsSelf && info.existing && (
             <div className="mail-invite-actions">
               {info.existing.replierStatus && info.existing.replierStatus !== info.replier.status ? (
-                <Button size="sm" icon={CalendarCheck} loading={busy === 'reply'} disabled={!!busy} onClick={() => apply('reply', t.replyApplied)}>
+                <Button size="sm" icon={CalendarCheck} loading={busy === 'reply'} disabled={!!busy} onClick={() => apply(info, 'reply', t.replyApplied)}>
                   {t.updateCalendar}
                 </Button>
               ) : (
@@ -370,7 +285,7 @@ export function InviteCard({ message }: { message: MessageDetail }) {
           ) : (
             <>
               <CalendarPicker cals={cals.data} value={calendarId ?? info.defaultCalendarId} onChange={setCalendarId} />
-              <Button size="sm" icon={CalendarPlus} loading={busy === 'publish'} disabled={!!busy} onClick={() => apply('publish', t.addedToCalendar)}>
+              <Button size="sm" icon={CalendarPlus} loading={busy === 'publish'} disabled={!!busy} onClick={() => apply(info, 'publish', t.addedToCalendar)}>
                 {t.addToCalendar}
               </Button>
             </>

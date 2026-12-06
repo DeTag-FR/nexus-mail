@@ -16,12 +16,10 @@ import {
   Trash2,
   UserPlus, ShieldQuestionMark, Sparkles, X } from 'lucide-react'
 import type { MailAddress, MessageDetail } from '@shared/types'
-import { invoke } from '@/core/ipc'
 import { addressLabel, formatFullDate, formatSize } from '@/core/format'
-import { toast, useAccounts, useSettings } from '@/core/store'
-import { useAsync } from '@/core/hooks'
+import { useAccounts, useSettings } from '@/core/store'
 import { Avatar, Button, EmptyState, ErrorBox, IconButton, Spinner, useContextMenu } from '@/ui'
-import { messageForAi, useAiEnabled } from './ai'
+import { useAiEnabled } from './ai'
 import { addressMenu, quickAddContact, useContactIndex, useContactIndexLoader, useKnownContact } from './contactsLookup'
 import { conversationOf, findSpecial, mkey, parseKey, useMail } from './store'
 import { ThreadReader } from './ThreadReader'
@@ -30,6 +28,7 @@ import { openMovePicker } from './MovePicker'
 import { useMessageActions } from './actions'
 import { plainMessageHtml, readerDocument, sanitizeForReading } from './sanitize'
 import { InviteCard } from './InviteCard'
+import { openAttachment, saveAttachment, useReader } from './useReader'
 import { TrackCard } from './TrackCard'
 import { SpamCard } from './SpamCard'
 import { useSpam } from './spam'
@@ -255,7 +254,7 @@ export function MessageView({ message, subject, compact, summary, onCloseSummary
               key={a.index}
               className="mail-attachment"
               title={t.open}
-              onDoubleClick={() => invoke('mail:openAttachment', message.accountId, message.folder, message.uid, a.index).catch(toast.error)}
+              onDoubleClick={() => openAttachment(message, a.index)}
             >
               <FileText size={18} className="faint" />
               <div className="grow" style={{ minWidth: 0 }}>
@@ -266,14 +265,7 @@ export function MessageView({ message, subject, compact, summary, onCloseSummary
                 icon={Download}
                 size="sm"
                 label={common.save}
-                onClick={async () => {
-                  try {
-                    const path = await invoke('mail:saveAttachment', message.accountId, message.folder, message.uid, a.index)
-                    if (path) toast.success(t.attachmentSaved)
-                  } catch (e) {
-                    toast.error(e)
-                  }
-                }}
+                onClick={() => void saveAttachment(message, a.index)}
               />
             </div>
           ))}
@@ -287,11 +279,10 @@ export function MessageView({ message, subject, compact, summary, onCloseSummary
 
 function SingleReader() {
   const { folders, openKey, selected, messages } = useMail()
-  // Le message ouvert porte son propre compte et son propre dossier (résultats de recherche multi-dossiers)
+  const { openUid, message, error, loading, summary: shownSummary, summarize, closeSummary } = useReader()
   const open = openKey !== undefined ? parseKey(openKey) : undefined
   const accountId = open?.accountId
   const folder = open?.folder
-  const openUid = open?.uid
   const settings = useSettings()
   const actions = useMessageActions()
   const summary = messages.find((m) => mkey(m) === openKey)
@@ -299,31 +290,7 @@ function SingleReader() {
   const isJunk = findSpecial(folders[accountId ?? ''], 'junk')?.path === folder
   const aiEnabled = useAiEnabled()
   const checkingSpam = useSpam((s) => !!s.checking[openKey ?? ''])
-  const [aiSummary, setAiSummary] = useState<{ key: string; text?: string; busy: boolean }>()
-
-  const { data: loaded, error, loading } = useAsync(
-    () => invoke('mail:getMessage', accountId!, folder!, openUid!),
-    [openKey],
-    { enabled: !!accountId && openUid !== undefined }
-  )
-  // N'affiche que le message demandé (pas un message de même UID d'un autre dossier encore en mémoire)
-  const message = loaded && loaded.accountId === accountId && loaded.folder === folder && loaded.uid === openUid ? loaded : undefined
   useContactIndexLoader()
-
-  const messageKey = message ? `${message.accountId}|${message.folder}|${message.uid}` : ''
-  const summarize = async (): Promise<void> => {
-    if (!message) return
-    const key = messageKey
-    setAiSummary({ key, busy: true })
-    try {
-      const text = await invoke('ai:run', { task: 'summarize', text: messageForAi(message) })
-      setAiSummary((cur) => (cur?.key === key ? { key, text, busy: false } : cur))
-    } catch (e) {
-      setAiSummary((cur) => (cur?.key === key ? undefined : cur))
-      toast.error(e)
-    }
-  }
-  const shownSummary = aiSummary?.key === messageKey ? aiSummary : undefined
 
   // Marquer comme lu après un court délai, seulement un message qui était NON LU à l'ouverture et une seule fois :
   // un « marquer comme non lu » manuel (sur un message déjà lu ou tout juste lu) ne doit jamais être annulé
@@ -425,7 +392,7 @@ function SingleReader() {
             message={message}
             subject
             summary={shownSummary}
-            onCloseSummary={() => setAiSummary(undefined)}
+            onCloseSummary={closeSummary}
           />
         )}
       </div>
