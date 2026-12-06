@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Copy, Mail, MessagesSquare, RotateCcw, SendHorizontal, Settings, Sparkles, SquarePen, X } from 'lucide-react'
+import { Copy, Database, Mail, MessagesSquare, RotateCcw, SendHorizontal, Settings, Sparkles, SquarePen, X } from 'lucide-react'
+import type { AiAgentStep } from '@shared/types'
 import { useApp, useSettings, toast } from '@/core/store'
 import { Button, EmptyState, IconButton, Spinner } from '@/ui'
 import { SUMMARY_QUESTION, useAssistant, type AssistantMessage } from './store'
@@ -52,6 +53,25 @@ function Rich({ text }: { text: string }) {
 }
 
 
+/** Libellé d'une recherche faite par l'assistant (texte seul) */
+function stepLabel(s: AiAgentStep): string {
+  const q = s.arg ?? ''
+  switch (s.tool) {
+    case 'search_mail':
+      return t.stepMail(q, s.count)
+    case 'read_mail':
+      return t.stepRead(s.count)
+    case 'search_files':
+      return t.stepFiles(q, s.count)
+    case 'search_chat':
+      return t.stepChat(q, s.count)
+    case 'list_events':
+      return t.stepEvents(q, s.count)
+    case 'list_tasks':
+      return t.stepTasks(s.count)
+  }
+}
+
 function Bubble({ m, last, onRetry }: { m: AssistantMessage; last: boolean; onRetry: () => void }) {
   const copy = (): void => {
     void navigator.clipboard.writeText(m.content).then(() => toast.success(t.copied))
@@ -60,6 +80,15 @@ function Bubble({ m, last, onRetry }: { m: AssistantMessage; last: boolean; onRe
   return (
     <div className={`as-msg as-bot ${m.error ? 'as-error' : ''}`}>
       <div className="as-bot-text selectable">{m.error ? m.content : <Rich text={m.content} />}</div>
+      {m.steps && m.steps.length > 0 && (
+        <ul className="as-steps faint">
+          {m.steps.map((st, i) => (
+            <li key={i} className={st.error ? 'as-step-error' : ''}>
+              <Database size={11} aria-hidden /> {st.error ? `${stepLabel(st)} — ${t.stepFailed}` : stepLabel(st)}
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="as-bot-actions">
         {m.error ? (
           last && (
@@ -82,11 +111,12 @@ export default function AssistantModule() {
   const ai = useSettings().ai
   const navigate = useApp((s) => s.navigate)
   const nav = useApp((s) => s.nav)
-  const { messages, context, busy, send, retry, reset, removeContext } = useAssistant()
+  const { messages, context, busy, tools, setTools, send, retry, reset, removeContext } = useAssistant()
   const [text, setText] = useState('')
   const scroller = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const ready = ai.provider !== 'none' && !!ai.model
+  const toolsAvailable = ai.provider === 'ollama' && !context
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' })
@@ -179,6 +209,18 @@ export default function AssistantModule() {
             </div>
           </div>
 
+          <div className="as-tools">
+            <button
+              type="button"
+              className={`as-tools-toggle ${tools && toolsAvailable ? 'on' : ''}`}
+              aria-pressed={tools && toolsAvailable}
+              disabled={!toolsAvailable}
+              title={!toolsAvailable ? (context ? t.toolsNeedNoContext : t.toolsNeedOllama) : t.toolsHint}
+              onClick={() => setTools(!tools)}
+            >
+              <Database size={13} aria-hidden /> {t.toolsToggle}
+            </button>
+          </div>
           <div className="as-compose">
             <textarea
               ref={area}

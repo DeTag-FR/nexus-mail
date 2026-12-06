@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { AiChatContext, AiChatMessage } from '@shared/types'
+import type { AiAgentStep, AiChatContext, AiChatMessage } from '@shared/types'
 import { invoke } from '@/core/ipc'
 import { t } from './i18n'
 
@@ -8,17 +8,24 @@ import { t } from './i18n'
  * qu'au fournisseur d'IA choisi, et seulement quand l'utilisateur pose une question.
  */
 const KEY = 'nexus.assistant'
+/** Recherche dans mes données (assistant à outils) : choix gardé sur cet ordinateur, désactivé par défaut */
+const TOOLS_KEY = 'nexus.assistant.tools'
 
 export interface AssistantMessage extends AiChatMessage {
   at: number
   /** Réponse en échec : le message d'erreur est affiché à la place */
   error?: boolean
+  /** Recherches faites par l'assistant pour répondre (assistant à outils) */
+  steps?: AiAgentStep[]
 }
 
 interface AssistantState {
   messages: AssistantMessage[]
   context?: AiChatContext
   busy: boolean
+  /** Laisse l'assistant chercher lui-même dans les mails, fichiers, discussions, agenda et tâches (Ollama) */
+  tools: boolean
+  setTools: (on: boolean) => void
   send: (text: string) => Promise<void>
   /** Relance la dernière question (après une erreur) */
   retry: () => Promise<void>
@@ -34,6 +41,14 @@ function load(): Pick<AssistantState, 'messages' | 'context'> {
     return { messages: Array.isArray(v.messages) ? v.messages : [], context: v.context }
   } catch {
     return { messages: [] }
+  }
+}
+
+function loadTools(): boolean {
+  try {
+    return localStorage.getItem(TOOLS_KEY) === '1'
+  } catch {
+    return false
   }
 }
 
@@ -56,9 +71,11 @@ export const useAssistant = create<AssistantState>((set, get) => {
     set({ busy: true })
     try {
       const history = get().messages.filter((m) => !m.error).map(({ role, content }) => ({ role, content }))
-      const answer = await invoke('ai:chat', { messages: history, context: get().context })
+      // Assistant à outils : seulement sans discussion jointe (qui est déjà son propre contexte)
+      const useTools = get().tools && !get().context
+      const answer = useTools ? await invoke('ai:agent', { messages: history }) : { text: await invoke('ai:chat', { messages: history, context: get().context }), steps: undefined }
       if (id !== seq) return // conversation remise à zéro entre-temps
-      set({ messages: [...get().messages, { role: 'assistant', content: answer, at: Date.now() }] })
+      set({ messages: [...get().messages, { role: 'assistant', content: answer.text, at: Date.now(), ...(answer.steps?.length ? { steps: answer.steps } : {}) }] })
     } catch (e) {
       if (id !== seq) return
       const msg = e instanceof Error ? e.message : String(e)
@@ -74,6 +91,15 @@ export const useAssistant = create<AssistantState>((set, get) => {
   return {
     ...load(),
     busy: false,
+    tools: loadTools(),
+    setTools: (on) => {
+      try {
+        localStorage.setItem(TOOLS_KEY, on ? '1' : '0')
+      } catch {
+        /* préférence non gardée */
+      }
+      set({ tools: on })
+    },
     send: async (text) => {
       const content = text.trim()
       if (!content || get().busy) return

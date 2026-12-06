@@ -7,6 +7,7 @@ import { intlLocale } from '@shared/i18n'
 import { t } from './i18n-ai'
 import { asData } from './mail/replyRules'
 import { diagnose } from './aiDiagnostic'
+import { runAgent } from './agent/agent'
 
 /**
  * Assistant IA : résumer un message, proposer une réponse, retravailler un brouillon.
@@ -94,7 +95,7 @@ function buildChat(r: AiChatRequest): ChatMessage[] {
 }
 
 /** Retire le raisonnement affiché par certains modèles (<think>…</think>) et les clôtures Markdown */
-function clean(out: string): string {
+export function clean(out: string): string {
   return out
     .replace(/<think>[\s\S]*?<\/think>/gi, '')
     .replace(/^```[a-z]*\n?|\n?```$/g, '')
@@ -107,7 +108,7 @@ function aiToken(s: Partial<AiSettings>): string {
   return infomaniakToken(s.infomaniakAccountId)
 }
 
-function ollamaBase(s: Partial<AiSettings>): string {
+export function ollamaBase(s: Partial<AiSettings>): string {
   const raw = (s.ollamaUrl ?? '').trim().replace(/\/+$/, '')
   let url: URL
   try {
@@ -249,6 +250,8 @@ export const aiHandlers: Partial<Handlers> = {
   },
 
   'ai:diagnose': () => diagnose(() => ollamaBase(getSettings().ai)),
+
+  'ai:agent': (request) => runAgent(request),
 
   'ai:chat': async (request) => {
     const s = getSettings().ai

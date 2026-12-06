@@ -374,7 +374,7 @@ export const kdriveHandlers: Partial<Handlers> = {
 
   'kdrive:search': (driveId, query, cursor) => {
     if (query.trim().length < 3) throw new Error(t.kdSearchTooShort)
-    return page(`/3/drive/${driveId}/files/search?query=${q(query.trim())}&depth=unlimited&limit=${PAGE_SIZE}${cursor ? `&cursor=${q(cursor)}` : ''}`)
+    return page(`/3/drive/${driveId}/files/search?query=${q(query.trim())}&depth=unlimited&with=path&limit=${PAGE_SIZE}${cursor ? `&cursor=${q(cursor)}` : ''}`)
   },
 
   'kdrive:download': async (driveId, fileId, name) => {

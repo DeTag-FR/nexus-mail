@@ -415,6 +415,25 @@ export interface AiChatRequest {
   context?: AiChatContext
 }
 
+/** Assistant à outils : question posée avec accès (en lecture seule) aux mails, fichiers, discussions, agenda et tâches */
+export interface AiAgentRequest {
+  messages: AiChatMessage[]
+}
+
+/** Une recherche faite par l'assistant, montrée sous sa réponse */
+export interface AiAgentStep {
+  tool: 'search_mail' | 'read_mail' | 'search_files' | 'search_chat' | 'list_events' | 'list_tasks'
+  /** Requête, identifiant ou plage de dates */
+  arg?: string
+  count: number
+  error?: boolean
+}
+
+export interface AiAgentResult {
+  text: string
+  steps: AiAgentStep[]
+}
+
 export interface AiModel {
   id: string
   name: string
