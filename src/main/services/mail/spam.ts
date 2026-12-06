@@ -153,7 +153,7 @@ async function pump(): Promise<void> {
         continue
       }
       try {
-        await process(job)
+        await analyse(job)
         backoffMs = 0
       } catch (e) {
         if (e instanceof MessageError) {
@@ -203,10 +203,10 @@ function remember(m: MessageSummary, v: { spam: SpamEntry['spam']; reason: strin
   publish()
 }
 
-async function process(job: Job): Promise<void> {
+async function analyse(job: Job): Promise<void> {
   const m = job.m
   if (!job.prompt) {
-    const rule = spamPrecheck({ from: m.from, mine: await myAddresses(), contacts: knownAddresses(), blocked: await blockedOf(m.accountId) })
+    const rule = spamPrecheck({ from: m.from, mine: await myAddresses(), contacts: await knownAddresses(), blocked: await blockedOf(m.accountId) })
     if (rule === 'clean') return
     if (rule === 'spam') {
       remember(m, { spam: 'spam', reason: t.blockedSender }, 'rule')
