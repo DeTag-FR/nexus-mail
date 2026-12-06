@@ -133,6 +133,9 @@ export const t = defineMessages({
     protocolsValue: 'IMAP · SMTP · CalDAV · CardDAV · API Infomaniak',
     privacy: 'Confidentialité',
     privacyText: 'Vos mots de passe et jetons sont chiffrés par le trousseau du système et ne quittent jamais votre ordinateur, sauf vers vos serveurs.',
+    dataTitle: 'Données et confidentialité',
+    licence: 'Licence',
+    sourceCode: 'Code source',
     infomaniakTools: 'Outils Infomaniak',
 
     // AccountEditor
@@ -416,6 +419,9 @@ export const t = defineMessages({
     protocolsValue: 'IMAP · SMTP · CalDAV · CardDAV · Infomaniak-API',
     privacy: 'Datenschutz',
     privacyText: 'Ihre Passwörter und Tokens werden vom Schlüsselbund des Systems verschlüsselt und verlassen Ihren Computer nie, ausser in Richtung Ihrer Server.',
+    dataTitle: 'Daten und Datenschutz',
+    licence: 'Lizenz',
+    sourceCode: 'Quellcode',
     infomaniakTools: 'Infomaniak-Werkzeuge',
 
     defaultAccountName: 'Konto',
@@ -695,6 +701,9 @@ export const t = defineMessages({
     protocolsValue: 'IMAP · SMTP · CalDAV · CardDAV · API Infomaniak',
     privacy: 'Privacy',
     privacyText: 'Le tue password e i tuoi token sono cifrati dal portachiavi del sistema e non lasciano mai il tuo computer, se non verso i tuoi server.',
+    dataTitle: 'Dati e privacy',
+    licence: 'Licenza',
+    sourceCode: 'Codice sorgente',
     infomaniakTools: 'Strumenti Infomaniak',
 
     defaultAccountName: 'Account',
@@ -974,6 +983,9 @@ export const t = defineMessages({
     protocolsValue: 'IMAP · SMTP · CalDAV · CardDAV · Infomaniak API',
     privacy: 'Privacy',
     privacyText: 'Your passwords and tokens are encrypted by the system keychain and never leave your computer, except to your servers.',
+    dataTitle: 'Data and privacy',
+    licence: 'Licence',
+    sourceCode: 'Source code',
     infomaniakTools: 'Infomaniak tools',
 
     defaultAccountName: 'Account',
