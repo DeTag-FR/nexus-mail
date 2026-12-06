@@ -1,10 +1,10 @@
 import { create } from 'zustand'
-import type { SpamBadge, SpamMoved } from '@shared/types'
+import type { MessageSummary, SpamBadge, SpamCheckResult, SpamMoved } from '@shared/types'
 import { spamKey } from '@shared/spam'
 import { invoke, onEvent } from '@/core/ipc'
 import { toast, useApp, useToasts } from '@/core/store'
 import { isMessageWindow } from '@/core/window'
-import { findSpecial, useMail } from './store'
+import { findSpecial, mkey, useMail } from './store'
 import { t } from './i18n-spam'
 
 /**
@@ -13,6 +13,12 @@ import { t } from './i18n-spam'
  */
 interface SpamStore {
   badges: Record<string, SpamBadge>
+  /** Avis demandés par l'utilisateur (« Est-ce un spam ? »), par `compte|dossier|uid` ; montrés jusqu'à fermeture */
+  checks: Record<string, SpamCheckResult>
+  /** Messages en cours d'examen */
+  checking: Record<string, true>
+  check: (m: SpamRef) => Promise<void>
+  clearCheck: (messageKey: string) => void
   set: (badges: Record<string, SpamBadge>) => void
   load: () => Promise<void>
   /** « Ce n'est pas un spam » : le verdict n'est plus montré */
@@ -21,6 +27,29 @@ interface SpamStore {
 
 export const useSpam = create<SpamStore>((set) => ({
   badges: {},
+  checks: {},
+  checking: {},
+  check: async (m) => {
+    const k = mkey(m)
+    if (useSpam.getState().checking[k]) return
+    useSpam.setState((s) => ({ checking: { ...s.checking, [k]: true } }))
+    try {
+      const r = await invoke('spam:check', { accountId: m.accountId, folder: m.folder, uid: m.uid, messageId: m.messageId, subject: m.subject, from: m.from, date: m.date })
+      useSpam.setState((s) => ({ checks: { ...s.checks, [k]: r } }))
+    } catch (e) {
+      toast.error(e)
+    } finally {
+      useSpam.setState((s) => {
+        const { [k]: _done, ...rest } = s.checking
+        return { checking: rest }
+      })
+    }
+  },
+  clearCheck: (messageKey) =>
+    useSpam.setState((s) => {
+      const { [messageKey]: _gone, ...rest } = s.checks
+      return { checks: rest }
+    }),
   set: (badges) => set({ badges }),
   load: async () => {
     try {
@@ -39,6 +68,9 @@ export const useSpam = create<SpamStore>((set) => ({
     }
   }
 }))
+
+/** Message à examiner : un résumé de la liste (ou le détail, qui en a tous les champs) */
+export type SpamRef = Pick<MessageSummary, 'accountId' | 'folder' | 'uid' | 'messageId' | 'subject' | 'from' | 'date'>
 
 type Keyed = Parameters<typeof spamKey>[0] & { folder: string }
 

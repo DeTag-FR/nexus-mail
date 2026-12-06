@@ -3,6 +3,9 @@ import { defineMessages } from '@/core/i18n'
 /** Textes du repérage des spams : badge, boutons, annulation et Réglages › IA › Repérage des spams */
 export const t = defineMessages({
   fr: {
+    checkSpam: 'Est-ce un spam ? (demander à l’IA)',
+    notSpamDetected: 'Pas de spam détecté',
+    closeCheck: 'Fermer l’avis',
     likelySpam: 'Spam probable',
     suspicious: 'Suspect',
     aiOpinion: 'Avis de l’IA — vérifiez avant d’agir.',
@@ -29,6 +32,9 @@ export const t = defineMessages({
       'Vos contacts, vos propres adresses et les expéditeurs bloqués sont traités sans IA.'
   },
   de: {
+    checkSpam: 'Ist das Spam? (die KI fragen)',
+    notSpamDetected: 'Kein Spam erkannt',
+    closeCheck: 'Einschätzung schliessen',
     likelySpam: 'Wahrscheinlich Spam',
     suspicious: 'Verdächtig',
     aiOpinion: 'Einschätzung der KI – prüfen Sie, bevor Sie handeln.',
@@ -55,6 +61,9 @@ export const t = defineMessages({
       'Ihre Kontakte, Ihre eigenen Adressen und gesperrte Absender werden ohne KI behandelt.'
   },
   it: {
+    checkSpam: 'È spam? (chiedi all’IA)',
+    notSpamDetected: 'Nessuno spam rilevato',
+    closeCheck: 'Chiudi il parere',
     likelySpam: 'Probabile spam',
     suspicious: 'Sospetto',
     aiOpinion: 'Parere dell’IA: verifica prima di agire.',
@@ -81,6 +90,9 @@ export const t = defineMessages({
       'I tuoi contatti, i tuoi indirizzi e i mittenti bloccati sono trattati senza IA.'
   },
   en: {
+    checkSpam: 'Is this spam? (ask the AI)',
+    notSpamDetected: 'No spam detected',
+    closeCheck: 'Close the opinion',
     likelySpam: 'Likely spam',
     suspicious: 'Suspicious',
     aiOpinion: 'AI opinion — check before acting.',

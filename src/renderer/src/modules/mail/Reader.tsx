@@ -14,7 +14,7 @@ import {
   ReplyAll,
   ShieldAlert,
   Trash2,
-  UserPlus, Sparkles, X } from 'lucide-react'
+  UserPlus, ShieldQuestionMark, Sparkles, X } from 'lucide-react'
 import type { MailAddress, MessageDetail } from '@shared/types'
 import { invoke } from '@/core/ipc'
 import { addressLabel, formatFullDate, formatSize } from '@/core/format'
@@ -32,6 +32,8 @@ import { plainMessageHtml, readerDocument, sanitizeForReading } from './sanitize
 import { InviteCard } from './InviteCard'
 import { TrackCard } from './TrackCard'
 import { SpamCard } from './SpamCard'
+import { useSpam } from './spam'
+import { t as ts } from './i18n-spam'
 import { t as tm } from './i18n'
 import { t } from './i18n-reader'
 import { common } from '@/core/i18n'
@@ -296,6 +298,7 @@ function SingleReader() {
   const isDrafts = findSpecial(folders[accountId ?? ''], 'drafts')?.path === folder
   const isJunk = findSpecial(folders[accountId ?? ''], 'junk')?.path === folder
   const aiEnabled = useAiEnabled()
+  const checkingSpam = useSpam((s) => !!s.checking[openKey ?? ''])
   const [aiSummary, setAiSummary] = useState<{ key: string; text?: string; busy: boolean }>()
 
   const { data: loaded, error, loading } = useAsync(
@@ -396,6 +399,12 @@ function SingleReader() {
             <>
               <span className="toolbar-sep" />
               <IconButton icon={Sparkles} label={t.summarizeAi} disabled={!message || shownSummary?.busy} onClick={() => void summarize()} />
+              <IconButton
+                icon={ShieldQuestionMark}
+                label={ts.checkSpam}
+                disabled={!message || !!checkingSpam}
+                onClick={() => message && void useSpam.getState().check(summary ?? message)}
+              />
             </>
           )}
         </div>

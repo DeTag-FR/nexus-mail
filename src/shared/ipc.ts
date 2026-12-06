@@ -49,6 +49,8 @@ import type {
   InviteRespondOptions,
   MessagePage,
   SpamBadge,
+  SpamCheckRef,
+  SpamCheckResult,
   SpamMoved,
   MessageSummary,
   MessageWindowContext,
@@ -173,6 +175,8 @@ export interface IpcContract {
   'tracking:track': (message: MessageSummary, conversationIds: string[]) => ReplyTrackState
   'tracking:markSent': (mark: ReplyTrackSentMark) => void
   /** Repérage des spams (services/mail/spam.ts) : verdicts à montrer, par clé `compte|Message-ID` (shared/spam.ts) */
+  /** « Est-ce un spam ? » demandé pour un message (l'utilisateur déclenche l'envoi à l'IA) */
+  'spam:check': (message: SpamCheckRef) => SpamCheckResult
   'spam:state': () => Record<string, SpamBadge>
   /** « Ce n'est pas un spam » : le verdict n'est plus montré ; renvoie les verdicts restants */
   'spam:dismiss': (key: string) => Record<string, SpamBadge>

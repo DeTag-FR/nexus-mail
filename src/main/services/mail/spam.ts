@@ -1,5 +1,5 @@
 import type { Handlers } from '@shared/ipc'
-import type { MessageSummary } from '@shared/types'
+import type { MessageSummary, SpamCheckRef, SpamCheckResult } from '@shared/types'
 import { spamKey } from '@shared/spam'
 import { listAccounts } from '../../store/accounts'
 import { getSettings } from '../../store/settings'
@@ -203,34 +203,45 @@ function remember(m: MessageSummary, v: { spam: SpamEntry['spam']; reason: strin
   publish()
 }
 
+/**
+ * Règles puis texte à soumettre à l'IA : `rule` si une règle décide seule (contact, mes adresses → clean ; expéditeur
+ * bloqué → spam), sinon `prompt` (le message encadré comme une donnée) ; `undefined` si le message est trop gros ou vide.
+ */
+async function prepare(m: MessageSummary): Promise<{ rule: 'clean' | 'spam' } | { prompt: string } | undefined> {
+  const rule = spamPrecheck({ from: m.from, mine: await myAddresses(), contacts: await knownAddresses(), blocked: await blockedOf(m.accountId) })
+  if (rule) return { rule }
+  // Texte seul : ni images intégrées, ni pièces jointes, ni cache du lecteur
+  const viaApi = api.usesMailApi(m.accountId)
+  try {
+    const d = viaApi ? await api.messageBody(m.accountId, m.folder, m.uid) : await imapMessageText(m.accountId, m.folder, m.uid, IMAP_MAX_BYTES)
+    if (!d) return undefined
+    let signals
+    if (viaApi) {
+      try {
+        signals = spamSignals(await api.rawHeaders(m.accountId, m.folder, m.uid), d.from.length ? d.from : m.from)
+      } catch {
+        /* en-têtes illisibles : l'avis se fait sans ces indices */
+      }
+    }
+    const body = d.html ? htmlToText(d.body) : d.body
+    return { prompt: `<message>\n${spamPromptData({ from: d.from.length ? d.from : m.from, subject: d.subject || m.subject, body, signals })}\n</message>` }
+  } catch (e) {
+    throw new MessageError((e as Error).message)
+  }
+}
+
 async function analyse(job: Job): Promise<void> {
   const m = job.m
   if (!job.prompt) {
-    const rule = spamPrecheck({ from: m.from, mine: await myAddresses(), contacts: await knownAddresses(), blocked: await blockedOf(m.accountId) })
-    if (rule === 'clean') return
-    if (rule === 'spam') {
+    const p = await prepare(m)
+    if (!p) return
+    if ('rule' in p) {
+      if (p.rule === 'clean') return
       remember(m, { spam: 'spam', reason: t.blockedSender }, 'rule')
       await autoMove(job)
       return
     }
-    // Texte seul : ni images intégrées, ni pièces jointes, ni cache du lecteur
-    const viaApi = api.usesMailApi(m.accountId)
-    try {
-      const d = viaApi ? await api.messageBody(m.accountId, m.folder, m.uid) : await imapMessageText(m.accountId, m.folder, m.uid, IMAP_MAX_BYTES)
-      if (!d) return
-      let signals
-      if (viaApi) {
-        try {
-          signals = spamSignals(await api.rawHeaders(m.accountId, m.folder, m.uid), d.from.length ? d.from : m.from)
-        } catch {
-          /* en-têtes illisibles : l'avis se fait sans ces indices */
-        }
-      }
-      const body = d.html ? htmlToText(d.body) : d.body
-      job.prompt = `<message>\n${spamPromptData({ from: d.from.length ? d.from : m.from, subject: d.subject || m.subject, body, signals })}\n</message>`
-    } catch (e) {
-      throw new MessageError((e as Error).message)
-    }
+    job.prompt = p.prompt
   }
   const out = await completeChat(tAi.spamSystem, job.prompt, SPAM_SCHEMA)
   const verdict = parseSpamVerdict(out)
@@ -241,6 +252,61 @@ async function analyse(job: Job): Promise<void> {
   }
   remember(m, verdict, 'ai')
   if (verdict.spam === 'spam') await autoMove(job)
+}
+
+const str = (v: unknown, max: number): string => (typeof v === 'string' ? v.slice(0, max) : '')
+
+/** Référence reçue de l'interface, ramenée à des champs typés et bornés */
+function cleanRef(r: SpamCheckRef): MessageSummary {
+  if (!r || typeof r !== 'object' || typeof r.accountId !== 'string' || typeof r.folder !== 'string' || !Number.isInteger(r.uid) || typeof r.date !== 'number') {
+    throw new Error(t.invalidRequest)
+  }
+  if (!listAccounts().some((a) => a.id === r.accountId && a.mail)) throw new Error(t.invalidRequest)
+  return {
+    accountId: r.accountId,
+    folder: str(r.folder, 500),
+    uid: r.uid,
+    messageId: typeof r.messageId === 'string' ? str(r.messageId, 1000) : undefined,
+    subject: str(r.subject, 1000),
+    from: (Array.isArray(r.from) ? r.from : [])
+      .slice(0, 20)
+      .filter((a) => !!a && typeof a.address === 'string')
+      .map((a) => ({ address: str(a.address, 320), ...(typeof a.name === 'string' ? { name: str(a.name, 200) } : {}) })),
+    to: [],
+    cc: [],
+    date: r.date,
+    seen: true,
+    flagged: false,
+    answered: false,
+    hasAttachments: false,
+    size: 0
+  }
+}
+
+/**
+ * « Est-ce un spam ? » demandé par l'utilisateur pour UN message : mêmes règles que le repérage automatique, même
+ * validation stricte de la réponse, mais sans dépendre du réglage ni de la file. Rien n'est déplacé. Les spams et suspects
+ * sont mis en cache (le bouton « Ce n'est pas un spam » les écarte) ; une règle « clean » ou un « clean » de l'IA ne
+ * laisse aucune raison sur disque.
+ */
+async function checkOne(ref: SpamCheckRef): Promise<SpamCheckResult> {
+  const m = cleanRef(ref)
+  const key = spamKey(m)
+  const p = await prepare(m)
+  if (!p) throw new Error(t.cannotRead)
+  if ('rule' in p) {
+    if (p.rule === 'clean') return { spam: 'clean', reason: t.knownSender, key }
+    remember(m, { spam: 'spam', reason: t.blockedSender }, 'rule')
+    return { spam: 'spam', reason: t.blockedSender, key }
+  }
+  const out = await completeChat(tAi.spamSystem, p.prompt, SPAM_SCHEMA)
+  const verdict = parseSpamVerdict(out)
+  if (!verdict) {
+    console.warn('[spam] réponse de l’IA non conforme :', describeAiOutput(out))
+    throw new Error(t.badAnswer)
+  }
+  remember(m, verdict, 'ai')
+  return { ...verdict, key }
 }
 
 /** Déplacement automatique (réglage à part, désactivé par défaut) : seulement un verdict « spam » ; l'interface propose « Annuler » */
@@ -279,6 +345,8 @@ export function forgetSpamOf(accountId: string): void {
 // ───────────────────────────── Handlers ─────────────────────────────
 
 export const spamHandlers: Partial<Handlers> = {
+  'spam:check': (ref) => checkOne(ref),
+
   'spam:state': () => visible(),
 
   'spam:dismiss': (key) => {

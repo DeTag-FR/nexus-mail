@@ -341,6 +341,16 @@ export interface SpamBadge {
   reason: string
 }
 
+/** Message à examiner à la demande (bouton « Est-ce un spam ? ») : de quoi retrouver le message et calculer sa clé */
+export type SpamCheckRef = Pick<MessageSummary, 'accountId' | 'folder' | 'uid' | 'messageId' | 'subject' | 'from' | 'date'>
+
+/** Avis demandé par l'utilisateur ; `key` = clé du verdict en cache (shared/spam.ts) pour « Ce n'est pas un spam » */
+export interface SpamCheckResult {
+  spam: 'spam' | 'suspicious' | 'clean'
+  reason: string
+  key: string
+}
+
 /** Message déplacé automatiquement dans le spam : l'interface propose « Annuler » */
 export interface SpamMoved {
   accountId: string

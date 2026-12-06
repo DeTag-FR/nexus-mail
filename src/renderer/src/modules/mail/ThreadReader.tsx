@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { Archive, ChevronsDownUp, ChevronsUpDown, Flag, FolderInput, Forward, Mail, MailOpen, MoreHorizontal, PenSquare, Reply, ReplyAll, ShieldAlert, Sparkles, Trash2 } from 'lucide-react'
+import { Archive, ChevronsDownUp, ChevronsUpDown, Flag, FolderInput, Forward, Mail, MailOpen, MoreHorizontal, PenSquare, Reply, ReplyAll, ShieldAlert, ShieldQuestionMark, Sparkles, Trash2 } from 'lucide-react'
 import type { MessageSummary } from '@shared/types'
 import { invoke } from '@/core/ipc'
 import { addressLabel, formatFullDate } from '@/core/format'
@@ -12,6 +12,8 @@ import { earlierToFold, type Conversation } from './threads'
 import { openMovePicker } from './MovePicker'
 import { useMessageActions } from './actions'
 import { useAiEnabled } from './ai'
+import { useSpam } from './spam'
+import { t as ts } from './i18n-spam'
 import { mailThreadContext, summarizeInAssistant } from '../assistant/context'
 import { t as tm } from './i18n'
 import { t } from './i18n-reader'
@@ -150,6 +152,7 @@ export function ThreadReader({ conv }: { conv: Conversation }) {
   // Actions de conversation : n'importe quelle clé du fil, `expandKeys` retient les messages du dossier courant
   const ck = conv.key
   const aiEnabled = useAiEnabled()
+  const checkingSpam = useSpam((s) => !!s.checking[mkey(latest)])
 
   return (
     <section className="mail-reader">
@@ -177,6 +180,12 @@ export function ThreadReader({ conv }: { conv: Conversation }) {
                 icon={Sparkles}
                 label={t.summarizeConv}
                 onClick={() => summarizeInAssistant(() => mailThreadContext(conv.messages))}
+              />
+              <IconButton
+                icon={ShieldQuestionMark}
+                label={ts.checkSpam}
+                disabled={checkingSpam}
+                onClick={() => void useSpam.getState().check(latest)}
               />
             </>
           )}
