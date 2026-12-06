@@ -217,6 +217,20 @@ export function collectAddresses(list: MailAddress[]): void {
   })
 }
 
+/**
+ * Adresses connues, en minuscules (cache disque ; chargé une première fois s'il est vide) : contacts en cache et adresses auxquelles j'ai déjà écrit
+ * (repérage des spams : ces expéditeurs ne sont jamais traités comme des spams).
+ */
+export async function knownAddresses(): Promise<Set<string>> {
+  // Cache jamais chargé (démarrage, avant que le module Contacts ne soit ouvert) : on le charge, sinon un contact
+  // serait pris pour un inconnu. Échec réseau : on poursuit avec les seules adresses collectées.
+  if (!cacheFile.read().updatedAt) await refreshAll().catch(() => undefined)
+  const out = new Set<string>()
+  for (const c of cacheFile.read().contacts) for (const e of c.emails ?? []) if (e.value) out.add(e.value.trim().toLowerCase())
+  for (const addr of Object.keys(collectedFile.read())) out.add(addr.trim().toLowerCase())
+  return out
+}
+
 export const contactsHandlers: Partial<Handlers> = {
   'contacts:listBooks': async () => {
     const cache = cacheFile.read()

@@ -19,6 +19,7 @@ import { inviteHandlers } from './services/invites'
 import { startUpdates, updateHandlers } from './services/updates'
 import { startMailWatcher, stopMailWatcher } from './services/mail/watcher'
 import { startReplyTracking, stopReplyTracking, trackingHandlers } from './services/mail/tracking'
+import { spamHandlers, startSpamDetection, stopSpamDetection } from './services/mail/spam'
 import { closeAllImap } from './services/mail/imapPool'
 import { buildMenu } from './menu'
 import { getSettings } from './store/settings'
@@ -31,7 +32,7 @@ import { closeAllMessageWindows, devIcon, hardenWebContents, initWindows, loadRe
  * Point d'entrée du processus principal.
  * Pour ajouter un service : créez `services/<nom>.ts` exportant un `Partial<Handlers>` et ajoutez-le ci-dessous.
  */
-registerHandlers(appHandlers, accountsHandlers, mailHandlers, contactsHandlers, calendarHandlers, tasksHandlers, infomaniakHandlers, infomaniakSetupHandlers, aiHandlers, kchatHandlers, swissTransferHandlers, shortenerHandlers, kdriveHandlers, inviteHandlers, updateHandlers, windowHandlers, trackingHandlers)
+registerHandlers(appHandlers, accountsHandlers, mailHandlers, contactsHandlers, calendarHandlers, tasksHandlers, infomaniakHandlers, infomaniakSetupHandlers, aiHandlers, kchatHandlers, swissTransferHandlers, shortenerHandlers, kdriveHandlers, inviteHandlers, updateHandlers, windowHandlers, trackingHandlers, spamHandlers)
 
 let mainWindow: BrowserWindow | null = null
 
@@ -151,6 +152,8 @@ app.whenReady().then(async () => {
     showWindow()
     emit('app:navigate', { module: 'mail', params: { accountId, folder } })
   })
+  // Repérage des spams par l'IA (désactivé par défaut : rien ne part tant que le réglage n'est pas activé)
+  startSpamDetection()
   // macOS : clic sur l'icône du Dock → réafficher la fenêtre masquée
   // (l'événement arrive aussi au lancement : on l'ignore quand Nexus démarre masqué à l'ouverture de session)
   const launchedAt = Date.now()
@@ -170,5 +173,6 @@ app.on('before-quit', () => {
   markQuitting()
   stopMailWatcher()
   stopReplyTracking()
+  stopSpamDetection()
   void closeAllImap()
 })

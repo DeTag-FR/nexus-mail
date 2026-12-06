@@ -110,7 +110,7 @@ export function trackKey(m: Pick<MessageSummary, 'accountId' | 'messageId' | 'fo
 
 let mineCache: { at: number; set: Set<string> } | undefined
 /** Adresses de tous mes comptes (boîtes et alias des signatures), gardées 10 minutes */
-async function myAddresses(): Promise<Set<string>> {
+export async function myAddresses(): Promise<Set<string>> {
   if (mineCache && Date.now() - mineCache.at < 10 * 60_000) return mineCache.set
   const set = new Set<string>()
   for (const a of listAccounts()) {
@@ -293,7 +293,7 @@ function compute(accountId: string, scan: Scan, data: FileShape, mine: Set<strin
 }
 
 /** Texte brut d'un HTML (sans DOM dans le processus principal) : balises retirées, quelques entités décodées */
-function htmlToText(html: string): string {
+export function htmlToText(html: string): string {
   return html
     .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, ' ')
     .replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, '\n')

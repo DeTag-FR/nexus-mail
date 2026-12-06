@@ -322,6 +322,36 @@ export interface AiSettings {
   infomaniakAccountId?: string
   /** Ollama : adresse du serveur (ex. http://192.168.1.20:11434) */
   ollamaUrl: string
+  /** Repérage des spams par l'IA (services/mail/spam.ts) */
+  spam: SpamSettings
+}
+
+export interface SpamSettings {
+  /** Désactivé par défaut : aucun mail n'est envoyé au fournisseur d'IA tant qu'il ne l'est pas */
+  enabled: boolean
+  /** Comptes exclus (les nouveaux comptes sont examinés une fois la fonction activée) */
+  excludedAccounts: string[]
+  /** Déplacer dans le spam, avec « Annuler », les messages jugés « spam » (jamais les « suspects ») */
+  autoMove: boolean
+}
+
+/** Verdict à afficher pour un message (jamais « clean ») ; `reason` est du texte, jamais du HTML */
+export interface SpamBadge {
+  spam: 'spam' | 'suspicious'
+  reason: string
+}
+
+/** Message déplacé automatiquement dans le spam : l'interface propose « Annuler » */
+export interface SpamMoved {
+  accountId: string
+  /** Dossier d'origine (valeur de l'interface : « INBOX » ou identifiant) */
+  from: string
+  /** Dossier spam de destination */
+  to: string
+  messageId?: string
+  date: number
+  subject: string
+  key: string
 }
 
 export type AiTask = 'summarize' | 'reply' | 'improve' | 'shorten' | 'formal' | 'translate' | 'custom' | 'followup'

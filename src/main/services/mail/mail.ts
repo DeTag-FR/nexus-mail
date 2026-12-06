@@ -309,6 +309,16 @@ function patched(p: IpcEvents['mail:patched']): void {
   emit('mail:patched', p)
 }
 
+/** Déplacement demandé par le processus principal (repérage des spams) : même chemin que l'appel de l'interface */
+export async function moveMessages(accountId: string, folder: string, uids: number[], target: string): Promise<void> {
+  await mailHandlers['mail:move']!(accountId, folder, uids, target)
+}
+
+/** Dossier « spam » d'un compte, valeur de l'interface (identifiant de l'API ou chemin IMAP) */
+export async function junkFolder(accountId: string): Promise<string | undefined> {
+  return api.usesMailApi(accountId) ? api.specialFolder(accountId, 'SPAM') : findSpecialFolder(accountId, 'junk')
+}
+
 export const mailHandlers: Partial<Handlers> = {
   'mail:listFolders': async (accountId) => (api.usesMailApi(accountId) ? api.listFolders(accountId) : buildTree(await rawFolders(accountId, true))),
 

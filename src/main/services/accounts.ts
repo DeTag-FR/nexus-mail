@@ -11,6 +11,7 @@ import { connectDav, resetDav } from './dav/client'
 import { resetCalendarCache } from './calendar'
 import { resetTasksCache } from './tasks'
 import { forgetContactsOf } from './contacts'
+import { forgetSpamOf } from './mail/spam'
 import { resetKchatSession } from './kchat'
 import { ikRequest } from './infomaniak/api'
 import { IK_MAIL_API } from './infomaniak/endpoints'
@@ -51,6 +52,7 @@ export const accountsHandlers: Partial<Handlers> = {
     await invalidate(id)
     removeAccount(id)
     forgetContactsOf(id)
+    forgetSpamOf(id)
     emit('accounts:changed', {})
     emit('calendar:changed', {})
     emit('contacts:changed', {})

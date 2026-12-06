@@ -161,6 +161,13 @@ function senderEmails(list: unknown): string[] | null {
   return out
 }
 
+/** Expéditeurs bloqués de la boîte (liste Infomaniak), en minuscules ; lève une erreur pour un compte sans boîte liée */
+export async function blockedSendersOf(accountId: string): Promise<string[]> {
+  const { token, base } = ctx(accountId)
+  const m = await ikRequest<{ blocked_senders?: unknown }>(token, 'GET', `${base}?with=blocked_senders`)
+  return (senderEmails(m.blocked_senders ?? []) ?? []).map((e) => e.trim().toLowerCase())
+}
+
 export const infomaniakHandlers: Partial<Handlers> = {
   /** Liste des boîtes accessibles avec ce jeton — sert à l'association automatique d'un compte */
   'infomaniak:listMailboxes': async ({ token: given, accountId }) => {

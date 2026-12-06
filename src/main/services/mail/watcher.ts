@@ -39,6 +39,7 @@ async function checkAccount(accountId: string): Promise<void> {
         accountId,
         folder: 'INBOX',
         uid: m.uid,
+        messageId: m.envelope?.messageId || undefined,
         subject: m.envelope?.subject || t.noSubject,
         from: (m.envelope?.from ?? []).map((a) => ({ name: a.name, address: a.address ?? '' })),
         to: [],
@@ -79,8 +80,21 @@ function inboxChanged(accountId: string): void {
   for (const fn of inboxListeners) fn(accountId)
 }
 
+/** Abonnés aux nouveaux messages non lus (repérage des spams), sans import circulaire */
+const freshListeners: ((accountId: string, fresh: MessageSummary[]) => void)[] = []
+export function onFreshMessages(fn: (accountId: string, fresh: MessageSummary[]) => void): void {
+  freshListeners.push(fn)
+}
+
 function notifyFresh(accountId: string, fresh: MessageSummary[]): void {
   if (fresh.length === 0) return
+  for (const fn of freshListeners) {
+    try {
+      fn(accountId, fresh)
+    } catch (e) {
+      console.warn('[watcher]', (e as Error).message)
+    }
+  }
   const latest = [...fresh].sort((a, b) => b.date - a.date)[0]
   emit('mail:newMessages', { accountId, count: fresh.length, latest })
 

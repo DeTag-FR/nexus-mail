@@ -4,6 +4,7 @@ import type { ModuleDefinition } from '@/core/modules'
 import { useApp } from '@/core/store'
 import type { MailFolder } from '@shared/types'
 import { useMail } from './store'
+import './spam'
 import { t } from './i18n'
 
 function inboxUnread(list: MailFolder[] | undefined): number {
