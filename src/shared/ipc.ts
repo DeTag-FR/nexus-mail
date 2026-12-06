@@ -48,6 +48,8 @@ import type {
   InviteResponse,
   InviteRespondOptions,
   MessagePage,
+  SpamBadge,
+  SpamMoved,
   MessageSummary,
   MessageWindowContext,
   OutgoingAttachment,
@@ -170,6 +172,10 @@ export interface IpcContract {
   /** Suivi manuel d'un message : `conversationIds` = Message-ID connus de sa conversation */
   'tracking:track': (message: MessageSummary, conversationIds: string[]) => ReplyTrackState
   'tracking:markSent': (mark: ReplyTrackSentMark) => void
+  /** Repérage des spams (services/mail/spam.ts) : verdicts à montrer, par clé `compte|Message-ID` (shared/spam.ts) */
+  'spam:state': () => Record<string, SpamBadge>
+  /** « Ce n'est pas un spam » : le verdict n'est plus montré ; renvoie les verdicts restants */
+  'spam:dismiss': (key: string) => Record<string, SpamBadge>
   'ai:products': (accountId?: string) => AiProduct[]
   'ai:models': (settings?: Partial<AiSettings>) => AiModel[]
   'ai:run': (request: AiRequest) => string
@@ -264,6 +270,10 @@ export interface IpcEvents {
   'kdrive:progress': KdriveProgress
   /** Suivi des réponses recalculé (balayage, action, réglage) */
   'tracking:changed': ReplyTrackState
+  /** Verdicts de spam à montrer, recalculés */
+  'spam:changed': Record<string, SpamBadge>
+  /** Message déplacé automatiquement dans le spam (réglage « Déplacer automatiquement ») */
+  'spam:moved': SpamMoved
 }
 
 export type IpcChannel = keyof IpcContract

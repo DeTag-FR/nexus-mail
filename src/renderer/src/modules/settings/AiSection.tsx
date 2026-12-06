@@ -6,6 +6,7 @@ import { toast, useApp, useSettings } from '@/core/store'
 import { Button, ErrorBox, Field, Segmented } from '@/ui'
 import { common } from '@/core/i18n'
 import { t } from './i18n'
+import { SpamSection } from './SpamSection'
 import { getLang } from '@/core/i18n'
 
 // Page AI Tools d'Infomaniak dans la langue de l'interface
@@ -194,6 +195,8 @@ export function AiSection() {
           </div>
         </section>
       )}
+
+      <SpamSection />
 
       <ErrorBox error={error} />
     </div>

@@ -15,6 +15,7 @@ import { t } from './i18n'
 import { common } from '@/core/i18n'
 import { REPLY_VIEW, isReplyView, trackingEnabledFor, useTracking, viewItems } from './tracking'
 import { t as tt } from './i18n-tracking'
+import { spamLabel, useSpamBadge } from './spam'
 import { blockSender, canBlockSenders, knownContact, quickAddContact, useContactIndexLoader, useKnownContact } from './contactsLookup'
 
 function flattenFolders(list: MailFolder[], out: MailFolder[] = []): MailFolder[] {
@@ -51,6 +52,7 @@ function Row({ conv, selected, showTo, place, track, trackActions, onMouseDown, 
   const who = people.map(addressLabel).join(', ') || t.unknown
   const unread = conv.unread > 0
   const contact = useKnownContact(people[0]?.address)
+  const spam = useSpamBadge(m)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: 'nearest' })
@@ -84,6 +86,11 @@ function Row({ conv, selected, showTo, place, track, trackActions, onMouseDown, 
           <span className="mail-row-date">{formatListDate(m.date)}</span>
         </div>
         <div className="row" style={{ gap: 8 }}>
+          {spam && (
+            <span className={`mail-spam-badge ${spam.spam}`} title={spam.reason}>
+              {spamLabel(spam)}
+            </span>
+          )}
           <div className="mail-row-subject truncate grow">{m.subject}</div>
           {place && <span className="mail-row-place truncate" title={place}>{place}</span>}
           {track && trackReason(track) && (

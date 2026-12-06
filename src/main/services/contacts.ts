@@ -217,6 +217,17 @@ export function collectAddresses(list: MailAddress[]): void {
   })
 }
 
+/**
+ * Adresses connues, en minuscules, SANS réseau : contacts en cache et adresses auxquelles j'ai déjà écrit
+ * (repérage des spams : ces expéditeurs ne sont jamais traités comme des spams).
+ */
+export function knownAddresses(): Set<string> {
+  const out = new Set<string>()
+  for (const c of cacheFile.read().contacts) for (const e of c.emails ?? []) if (e.value) out.add(e.value.trim().toLowerCase())
+  for (const addr of Object.keys(collectedFile.read())) out.add(addr.trim().toLowerCase())
+  return out
+}
+
 export const contactsHandlers: Partial<Handlers> = {
   'contacts:listBooks': async () => {
     const cache = cacheFile.read()

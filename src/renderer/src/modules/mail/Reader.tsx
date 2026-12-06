@@ -31,6 +31,7 @@ import { useMessageActions } from './actions'
 import { plainMessageHtml, readerDocument, sanitizeForReading } from './sanitize'
 import { InviteCard } from './InviteCard'
 import { TrackCard } from './TrackCard'
+import { SpamCard } from './SpamCard'
 import { t as tm } from './i18n'
 import { t } from './i18n-reader'
 import { common } from '@/core/i18n'
@@ -228,6 +229,7 @@ export function MessageView({ message, subject, compact, summary, onCloseSummary
         </div>
       </div>
       {!compact && <TrackCard messageKey={mkey(message)} />}
+      <SpamCard message={message} />
       {summary && (
         <div className="mail-ai-summary">
           <div className="row" style={{ gap: 6 }}>
