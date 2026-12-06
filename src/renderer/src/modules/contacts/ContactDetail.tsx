@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import { Copy, CopyPlus, ExternalLink, FolderInput, Pencil, Send, Trash2 } from 'lucide-react'
 import type { Contact } from '@shared/types'
 import { Avatar, Button, IconButton } from '@/ui'
-import { invoke } from '@/core/ipc'
 import { toast } from '@/core/store'
 import type { ContactActions } from './ContactList'
 import { t } from './i18n'
@@ -152,7 +151,7 @@ export function ContactDetail({
                     href={normalizeUrl(u)}
                     onClick={(ev) => {
                       ev.preventDefault()
-                      invoke('app:openExternal', normalizeUrl(u)).catch(toast.error)
+                      actions.openUrl(normalizeUrl(u))
                     }}
                   >
                     {u}
