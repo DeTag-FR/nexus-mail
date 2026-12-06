@@ -63,7 +63,6 @@ export function useComposer(draft: ComposerDraft, { editorRef, toRef, ccRef, bcc
   const signatures = allSigs[accountId] as IkSignatures | undefined
   const identity = signatures?.signatures.find((s) => s.id === identityId)
 
-
   // Expose l'état « modifié » au store (confirmation avant de remplacer ce message)
   useEffect(() => setComposerDirty(dirty), [dirty, setComposerDirty])
 
@@ -357,6 +356,8 @@ export function useComposer(draft: ComposerDraft, { editorRef, toRef, ccRef, bcc
 
   const totalSize = useMemo(() => attachments.reduce((s, a) => s + (a.size ?? 0), 0), [attachments])
 
+  // Réduit, ou Mail masqué derrière un autre module : seule la barre réduite est visible. L'éditeur reste monté
+  // (masqué) pour ne rien perdre de la saisie.
   const showFull = !minimized && inMail
   const reopen = (): void => {
     setMinimized(false)
@@ -373,5 +374,3 @@ export function useComposer(draft: ComposerDraft, { editorRef, toRef, ccRef, bcc
     modKey
   }
 }
-
-export type Composer = ReturnType<typeof useComposer>

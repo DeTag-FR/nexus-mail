@@ -48,6 +48,7 @@ function identityLabel(account: Account, sig?: IkSignature): string {
 function exec(cmd: string, value?: string): void {
   document.execCommand(cmd, false, value)
 }
+
 export function Composer({ draft }: { draft: ComposerDraft }) {
   const editorRef = useRef<HTMLDivElement>(null)
   const toRef = useRef<RecipientInputHandle>(null)
