@@ -48,12 +48,15 @@ export default function TodayModule() {
         <h1 className="grow">
           {t.label} · <span className="today-date">{d.dayLabel}</span>
         </h1>
-        {d.aiOn && (
-          <Button size="sm" icon={Sparkles} loading={d.brief?.busy} disabled={d.empty} title={t.briefHint} onClick={() => void d.summarize()}>
-            {d.brief?.busy ? t.briefBusy : t.brief}
-          </Button>
-        )}
-        <IconButton icon={RefreshCw} label={t.refresh} onClick={d.refresh} />
+        {/* Boutons hors de la zone de déplacement de la fenêtre (sinon le système intercepte les clics) */}
+        <div className="row no-drag" style={{ gap: 'var(--sp-2)' }}>
+          {d.aiOn && (
+            <Button size="sm" icon={Sparkles} loading={d.brief?.busy} disabled={d.empty} title={t.briefHint} onClick={() => void d.summarize()}>
+              {d.brief?.busy ? t.briefBusy : t.brief}
+            </Button>
+          )}
+          {d.refreshing ? <Spinner size={14} /> : <IconButton icon={RefreshCw} label={t.refresh} onClick={d.refresh} />}
+        </div>
       </div>
       <div className="pane-scroll">
         <div className="today-inner">

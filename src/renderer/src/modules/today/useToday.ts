@@ -47,6 +47,7 @@ export function useToday() {
   const [channels, setChannels] = useState<KchatChannel[]>([])
   const [failed, setFailed] = useState<Section[]>([])
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [brief, setBrief] = useState<{ text?: string; busy: boolean }>()
 
   const hasDav = accounts.some((a) => a.dav?.caldavUrl)
@@ -170,7 +171,11 @@ export function useToday() {
     closeBrief: () => setBrief(undefined),
     summarize,
     timeOf,
-    refresh: () => void load(),
+    refreshing,
+    refresh: () => {
+      setRefreshing(true)
+      void load().finally(() => setRefreshing(false))
+    },
     openMessage: (m: MessageSummary) => navigate('mail', { accountId: m.accountId, folder: m.folder, uid: m.uid }),
     openChannel: (c: KchatChannel) => navigate('kchat', { channel: c.id }),
     openCalendar: () => navigate('calendar'),
