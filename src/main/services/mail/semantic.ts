@@ -38,6 +38,9 @@ interface Entry {
   s: string
   fr: string
   d: number
+  /** Adresse de l'expéditeur et Message-ID (affichage dans la liste et regroupement ; absents des anciennes entrées) */
+  fa?: string
+  mid?: string
   /** Empreinte du texte indexé */
   h: string
   /** Vecteur quantifié (base64) */
@@ -134,7 +137,7 @@ async function indexMessages(messages: MessageSummary[]): Promise<number> {
     if (data.model && data.model !== model) data.entries = {}
     data.model = model
     batch.forEach((x, i) => {
-      data.entries[x.key] = { a: x.m.accountId, f: x.m.folder, u: x.m.uid, s: x.m.subject.slice(0, 200), fr: (x.m.from[0]?.name || x.m.from[0]?.address || '').slice(0, 100), d: x.m.date, h: x.h, v: quantize(vectors[i]) }
+      data.entries[x.key] = { a: x.m.accountId, f: x.m.folder, u: x.m.uid, s: x.m.subject.slice(0, 200), fr: (x.m.from[0]?.name || x.m.from[0]?.address || '').slice(0, 100), d: x.m.date, fa: (x.m.from[0]?.address ?? '').slice(0, 320), ...(x.m.messageId ? { mid: x.m.messageId.slice(0, 500) } : {}), h: x.h, v: quantize(vectors[i]) }
     })
     added += batch.length
   }
@@ -191,6 +194,8 @@ export interface SemanticHit {
   uid: number
   subject: string
   from: string
+  fromAddress: string
+  messageId?: string
   date: number
   score: number
 }
@@ -205,11 +210,34 @@ export async function searchSemantic(query: string, limit = 8): Promise<Semantic
   const pool = Object.entries(data.entries).filter(([, e]) => !excluded.has(e.a)).map(([key, e]) => ({ key, v: e.v }))
   return rank(vectors[0], pool, limit).map(({ key, score }) => {
     const e = data.entries[key]
-    return { accountId: e.a, folder: e.f, uid: e.u, subject: e.s, from: e.fr, date: e.d, score }
+    return { accountId: e.a, folder: e.f, uid: e.u, subject: e.s, from: e.fr, fromAddress: e.fa ?? '', messageId: e.mid, date: e.d, score }
   })
 }
 
 // ───────────────────────────── Handlers ─────────────────────────────
+
+/**
+ * Résumés pour la liste du module Mail, tirés de l'index seul (aucun accès au serveur) : les drapeaux (lu, suivi,
+ * répondu, pièces jointes) n'y sont pas connus et sont affichés neutres ; ils sont à jour à l'ouverture du message.
+ */
+function toSummary(h: SemanticHit): MessageSummary {
+  return {
+    accountId: h.accountId,
+    folder: h.folder,
+    uid: h.uid,
+    ...(h.messageId ? { messageId: h.messageId } : {}),
+    subject: h.subject,
+    from: [{ name: h.from !== h.fromAddress ? h.from : undefined, address: h.fromAddress || h.from }],
+    to: [],
+    cc: [],
+    date: h.date,
+    seen: true,
+    flagged: false,
+    answered: false,
+    hasAttachments: false,
+    size: 0
+  }
+}
 
 export const semanticHandlers: Partial<Handlers> = {
   'semantic:state': () => semanticState(),
@@ -232,6 +260,11 @@ export const semanticHandlers: Partial<Handlers> = {
         indexing = false
         notify()
       })
+  },
+
+  'mail:searchMeaning': async (query) => {
+    if (typeof query !== 'string' || !query.trim()) return []
+    return (await searchSemantic(query.trim().slice(0, 500), 50)).map(toSummary)
   },
 
   'semantic:clear': () => {

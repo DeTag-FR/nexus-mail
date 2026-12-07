@@ -123,6 +123,8 @@ export interface IpcContract {
   'mail:listFolders': (accountId: string) => MailFolder[]
   'mail:listMessages': (query: MailQuery) => MessagePage
   'mail:search': (query: MailSearchQuery) => MessageSummary[]
+  /** Recherche par sens (index local, services/mail/semantic.ts) dans tous les comptes indexés (50 au plus, au-dessus du seuil de proximité) ; drapeaux non connus */
+  'mail:searchMeaning': (query: string) => MessageSummary[]
   'mail:getMessage': (accountId: string, folder: string, uid: number) => MessageDetail
   'mail:setFlags': (accountId: string, folder: string, uids: number[], flags: FlagChange) => void
   'mail:move': (accountId: string, folder: string, uids: number[], target: string) => void

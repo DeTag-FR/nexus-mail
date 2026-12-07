@@ -3,7 +3,7 @@ import { AlarmClock, AppWindow, Archive, BellPlus, Check, Flag, Forward, Hourgla
 import type { MailAddress, MailFolder, MessageSummary, ReplyTrackItem } from '@shared/types'
 import { addressLabel, formatListDate } from '@/core/format'
 import { modKey } from '@/core/ipc'
-import { toast, useAccounts, useApp } from '@/core/store'
+import { toast, useAccounts, useApp, useSettings } from '@/core/store'
 import { useDebounced } from '@/core/hooks'
 import { Avatar, EmptyState, IconButton, Segmented, Spinner, useContextMenu, type MenuEntry } from '@/ui'
 import { DRAG_MIME } from './FolderPane'
@@ -125,6 +125,9 @@ export function MessageList() {
   const searchRef = useRef<HTMLInputElement>(null)
   const anchor = useRef<string | undefined>(undefined)
   const [searchFocus, setSearchFocus] = useState(false)
+  const ai = useSettings().ai
+  // Recherche par sens : offerte seulement si elle est activée (Réglages › Assistant IA), avec Ollama
+  const meaning = ai.provider === 'ollama' && !!ai.semantic?.enabled
   const scope = effectiveScope(searchScope)
   const mailAccounts = accounts.filter((a) => a.mail)
 
@@ -167,7 +170,7 @@ export function MessageList() {
   }, [threadingSetting])
   const placeOf = (m: MessageSummary): string => {
     const name = folderIndex.get(`${m.accountId}|${m.folder}`)?.name ?? m.folder
-    if (scope !== 'all' || mailAccounts.length < 2) return name
+    if ((scope !== 'all' && scope !== 'meaning') || mailAccounts.length < 2) return name
     const acc = accounts.find((a) => a.id === m.accountId)
     return `${acc?.name || acc?.mail?.email || m.accountId} › ${name}`
   }
@@ -321,7 +324,7 @@ export function MessageList() {
         <input
           ref={searchRef}
           className="input-bare grow"
-          placeholder={scope === 'folder' ? t.searchInFolder(folderInfo?.name) : scope === 'mailbox' ? t.searchInMailbox : t.searchInAll}
+          placeholder={scope === 'folder' ? t.searchInFolder(folderInfo?.name) : scope === 'mailbox' ? t.searchInMailbox : scope === 'meaning' ? t.searchByMeaning : t.searchInAll}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
@@ -342,7 +345,8 @@ export function MessageList() {
             options={[
               { value: 'folder', label: t.scopeFolder },
               { value: 'mailbox', label: t.scopeMailbox },
-              ...(mailAccounts.length > 1 ? [{ value: 'all' as const, label: t.scopeAll }] : [])
+              ...(mailAccounts.length > 1 ? [{ value: 'all' as const, label: t.scopeAll }] : []),
+              ...(meaning ? [{ value: 'meaning' as const, label: t.scopeMeaning }] : [])
             ]}
           />
         </div>

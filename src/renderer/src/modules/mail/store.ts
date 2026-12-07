@@ -33,7 +33,7 @@ export interface ComposerDraft {
 }
 
 /** Portée de la recherche : dossier courant, boîte courante (sous-dossiers compris) ou toutes les boîtes */
-export type SearchScope = 'folder' | 'mailbox' | 'all'
+export type SearchScope = 'folder' | 'mailbox' | 'all' | 'meaning'
 const SCOPE_KEY = 'nexus.mail.searchScope'
 
 /**
@@ -64,15 +64,21 @@ function groupKeys(keys: string[]): { accountId: string; folder: string; uids: n
 function readScope(): SearchScope | undefined {
   try {
     const v = localStorage.getItem(SCOPE_KEY)
-    return v === 'folder' || v === 'mailbox' || v === 'all' ? v : undefined
+    return v === 'folder' || v === 'mailbox' || v === 'all' || v === 'meaning' ? v : undefined
   } catch {
     return undefined
   }
 }
 
 /** Choix mémorisé, sinon « Toutes les boîtes » si l'utilisateur a plusieurs comptes mail, sinon « Cette boîte » */
+/** Recherche par sens offerte : activée dans les réglages, avec Ollama */
+export function meaningAvailable(): boolean {
+  const ai = useApp.getState().settings?.ai
+  return ai?.provider === 'ollama' && !!ai.semantic?.enabled
+}
+
 export function effectiveScope(stored: SearchScope | undefined): SearchScope {
-  if (stored) return stored
+  if (stored && (stored !== 'meaning' || meaningAvailable())) return stored
   return useApp.getState().accounts.filter((a) => a.mail).length > 1 ? 'all' : 'mailbox'
 }
 
@@ -285,7 +291,11 @@ export const useMail = create<MailState>((set, get) => ({
     const stale = (): boolean => get().query !== query || effectiveScope(get().searchScope) !== scope
     try {
       let results: MessageSummary[]
-      if (scope === 'all') {
+      if (scope === 'meaning') {
+        // Index local, tous les comptes indexés : seuls les messages assez proches du sens reviennent ; la liste les range par date comme les autres recherches
+        results = await invoke('mail:searchMeaning', query)
+        if (stale()) return
+      } else if (scope === 'all') {
         const accounts = useApp.getState().accounts.filter((a) => a.mail)
         const settled = await Promise.allSettled(accounts.map((a) => invoke('mail:search', { accountId: a.id, folder: 'INBOX', query, scope: 'mailbox' })))
         if (stale()) return
