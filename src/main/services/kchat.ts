@@ -453,6 +453,30 @@ async function uploadFiles(channelId: string, files: OutgoingAttachment[]): Prom
   return ids
 }
 
+// ───────────────────────────── Recherche (assistant à outils) ─────────────────────────────
+
+export interface KchatHit {
+  channelName: string
+  message: string
+  createAt: number
+}
+
+/**
+ * Recherche de messages (Mattermost : POST /teams/{id}/posts/search, vérifiée sur un vrai espace). Les mots sont cherchés
+ * ensemble, sans les caractères que la recherche interprète (« - », guillemets, « * », « @ », « # », « ~ », « : »).
+ */
+export async function searchKchat(query: string): Promise<KchatHit[]> {
+  const terms = query.replace(/["*@#~:\-]/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!terms) return []
+  const s = await current()
+  const list = await api<RawPostList>('POST', `/teams/${s.teamId}/posts/search`, { terms, is_or_search: false, per_page: 10 })
+  const names = new Map((await listChannels()).map((c) => [c.id, c.displayName]))
+  return list.order
+    .map((id) => list.posts[id])
+    .filter((p) => p && !p.delete_at && !p.type?.startsWith('system_') && p.message)
+    .map((p) => ({ channelName: names.get(p.channel_id) ?? '', message: p.message, createAt: p.create_at }))
+}
+
 // ───────────────────────────── Handlers ─────────────────────────────
 
 export const kchatHandlers: Partial<Handlers> = {

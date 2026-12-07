@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AiModel, AiProduct, AiProviderId, Account } from '@shared/types'
+import type { AiDiagnostic, AiModel, AiProduct, AiProviderId, Account } from '@shared/types'
 import { invoke } from '@/core/ipc'
 import { toast, useApp, useSettings } from '@/core/store'
 import { t } from './i18n'
+import { t as td } from './i18n-aidiag'
 
 export interface AiSettings {
   s: ReturnType<typeof useSettings>['ai']
@@ -17,6 +18,11 @@ export interface AiSettings {
   loadModels: (override: { provider: AiProviderId; ollamaUrl?: string }) => Promise<void>
   saveUrl: () => Promise<void>
   test: () => Promise<void>
+  diag?: AiDiagnostic
+  diagBusy: boolean
+  diagError: unknown
+  runDiagnostic: () => Promise<void>
+  copyDiagnostic: () => void
   /** Changement de fournisseur : annule les chargements en cours et remet à zéro modèles et erreur */
   changeProvider: (provider: AiProviderId) => void
   openExternal: (url: string) => void
@@ -32,6 +38,9 @@ export function useAiSettings(): AiSettings {
   const [url, setUrl] = useState(s.ollamaUrl)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>()
+  const [diag, setDiag] = useState<AiDiagnostic>()
+  const [diagBusy, setDiagBusy] = useState(false)
+  const [diagError, setDiagError] = useState<unknown>()
 
   // Seule la dernière demande compte : une réponse lente d'un autre fournisseur est ignorée
   const seq = useRef(0)
@@ -96,8 +105,37 @@ export function useAiSettings(): AiSettings {
     }
   }
 
+  const runDiagnostic = async (): Promise<void> => {
+    setDiagBusy(true)
+    setDiagError(undefined)
+    try {
+      setDiag(await invoke('ai:diagnose'))
+    } catch (e) {
+      setDiag(undefined)
+      setDiagError(e)
+    } finally {
+      setDiagBusy(false)
+    }
+  }
+
+  /** Rapport texte à coller dans un ticket : modèle, listes de modèles et résultat de chaque contrôle */
+  const copyDiagnostic = (): void => {
+    if (!diag) return
+    const lines = [
+      `provider: ${diag.provider}`,
+      `model: ${diag.model ?? '-'}`,
+      `chat: ${diag.models.chat.join(', ') || '-'}`,
+      `embeddings: ${diag.models.embeddings.join(', ') || '-'}`,
+      `rerank: ${diag.models.rerank.join(', ') || '-'}`,
+      ...diag.checks.map((c) => `${c.id}: ${c.status}${c.detail ? ` (${c.detail})` : ''}`)
+    ]
+    void navigator.clipboard.writeText(lines.join('\n')).then(() => toast.success(td.copied))
+  }
+
   const changeProvider = (provider: AiProviderId): void => {
     seq.current++
+    setDiag(undefined)
+    setDiagError(undefined)
     setBusy(false)
     setModels(undefined)
     setError(undefined)
@@ -106,5 +144,5 @@ export function useAiSettings(): AiSettings {
 
   const openExternal = (u: string): void => void invoke('app:openExternal', u)
 
-  return { s, accounts, update, products, models, url, setUrl, busy, error, loadModels, saveUrl, test, changeProvider, openExternal }
+  return { s, accounts, update, products, models, url, setUrl, busy, error, loadModels, saveUrl, test, diag, diagBusy, diagError, runDiagnostic, copyDiagnostic, changeProvider, openExternal }
 }

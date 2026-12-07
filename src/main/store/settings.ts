@@ -2,7 +2,7 @@ import type { AppSettings } from '@shared/types'
 import type { DeepPartial } from '@shared/ipc'
 import { JsonFile } from './jsonFile'
 
-export const DEFAULT_MODULES = ['mail', 'calendar', 'contacts', 'tasks', 'kchat', 'kdrive', 'assistant', 'settings']
+export const DEFAULT_MODULES = ['mail', 'calendar', 'contacts', 'tasks', 'kchat', 'kdrive', 'assistant', 'today', 'settings']
 
 export function defaultSettings(): AppSettings {
   return {
@@ -34,7 +34,9 @@ export function defaultSettings(): AppSettings {
     ai: {
       provider: 'none',
       ollamaUrl: 'http://localhost:11434',
-      spam: { enabled: false, excludedAccounts: [], autoMove: false }
+      spam: { enabled: false, excludedAccounts: [], autoMove: false },
+      triage: { enabled: false, excludedAccounts: [] },
+      semantic: { enabled: false, excludedAccounts: [] }
     },
     kchat: { team: '', notifications: 'mentions' },
     background: { runInBackground: true, launchAtLogin: false },

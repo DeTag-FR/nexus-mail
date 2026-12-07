@@ -324,6 +324,43 @@ export interface AiSettings {
   ollamaUrl: string
   /** Repérage des spams par l'IA (services/mail/spam.ts) */
   spam: SpamSettings
+  /** Tri des mails par l'IA (services/mail/triage.ts) */
+  triage: TriageSettings
+  /** Recherche par sens dans les mails (services/mail/semantic.ts) */
+  semantic: SemanticSettings
+}
+
+export interface SemanticSettings {
+  /** Désactivé par défaut : aucun texte de mail n'est envoyé au serveur d'embeddings tant qu'il ne l'est pas */
+  enabled: boolean
+  /** Comptes exclus de l'index */
+  excludedAccounts: string[]
+}
+
+/** État de l'index de recherche par sens */
+export interface SemanticState {
+  /** Messages indexés */
+  count: number
+  /** Indexation en cours */
+  indexing: boolean
+  /** Modèle d'embeddings utilisé (absent : pas encore choisi) */
+  model?: string
+  /** Dernière erreur d'indexation (message déjà lisible) */
+  error?: string
+}
+
+export interface TriageSettings {
+  /** Désactivé par défaut : aucun mail n'est envoyé au fournisseur d'IA tant qu'il ne l'est pas */
+  enabled: boolean
+  /** Comptes exclus (les nouveaux comptes sont triés une fois la fonction activée) */
+  excludedAccounts: string[]
+}
+
+/** Verdict de tri à afficher pour un message ; `summary` est du texte, jamais du HTML */
+export interface TriageBadge {
+  category: 'action' | 'info' | 'newsletter' | 'invoice' | 'notification' | 'personal'
+  priority: 'high' | 'normal' | 'low'
+  summary: string
 }
 
 export interface SpamSettings {
@@ -399,6 +436,50 @@ export interface AiChatRequest {
   context?: AiChatContext
 }
 
+/** Assistant à outils : question posée avec accès (en lecture seule) aux mails, fichiers, discussions, agenda et tâches */
+export interface AiAgentRequest {
+  messages: AiChatMessage[]
+}
+
+/** Une recherche faite par l'assistant, montrée sous sa réponse */
+export interface AiAgentStep {
+  tool: 'search_mail' | 'search_mail_meaning' | 'read_mail' | 'search_files' | 'search_chat' | 'list_events' | 'list_tasks' | 'propose_task' | 'propose_event' | 'propose_reply'
+  /** Requête, identifiant ou plage de dates */
+  arg?: string
+  count: number
+  error?: boolean
+}
+
+/**
+ * Action proposée par l'assistant, à confirmer : rien n'est écrit tant que l'utilisateur n'a pas cliqué.
+ * Le contenu exécuté est exactement celui qui est montré (gardé côté processus principal, retrouvé par `id`).
+ */
+export interface AiAgentProposal {
+  id: string
+  kind: 'task' | 'event' | 'reply'
+  title: string
+  /** Tâche : échéance (jour) ; événement : début (jour si `allDay`, sinon ISO) */
+  when?: string
+  /** Événement : fin (jour exclusif si `allDay`, sinon ISO) */
+  until?: string
+  allDay?: boolean
+  location?: string
+  /** Notes (tâche, événement) ou texte de la réponse (brouillon) */
+  body?: string
+  /** Réponse : destinataire affiché */
+  to?: string
+  /** Réponse : adresse de l'expéditeur quand le mail demande de répondre ailleurs (Reply-To différent) */
+  replyToFrom?: string
+  /** Liste, calendrier ou compte où l'action sera faite */
+  target?: string
+}
+
+export interface AiAgentResult {
+  text: string
+  steps: AiAgentStep[]
+  proposals?: AiAgentProposal[]
+}
+
 export interface AiModel {
   id: string
   name: string
@@ -407,6 +488,27 @@ export interface AiModel {
 export interface AiProduct {
   id: number
   name: string
+}
+
+/** Résultat d'un contrôle du diagnostic IA : ok, partiel (à surveiller), refusé, ou non testé */
+export type AiDiagStatus = 'ok' | 'warn' | 'ko' | 'skip'
+
+export interface AiDiagCheck {
+  /** tools : appel d'outils ; jsonSchema : sortie JSON imposée ; embeddings ; rerank ; contentSearch : recherche kDrive dans le contenu */
+  id: 'tools' | 'jsonSchema' | 'embeddings' | 'rerank' | 'contentSearch'
+  status: AiDiagStatus
+  /** Précision brute (nom de modèle, dimension, message d'erreur du serveur) */
+  detail?: string
+}
+
+/** Diagnostic des capacités du produit AI Tools (lecture seule, quelques appels d'essai de quelques jetons) */
+export interface AiDiagnostic {
+  /** Fournisseur testé */
+  provider: 'infomaniak' | 'ollama'
+  model?: string
+  /** Noms des modèles disponibles par type d'endpoint */
+  models: { chat: string[]; embeddings: string[]; rerank: string[] }
+  checks: AiDiagCheck[]
 }
 
 // ───────────────────────────── Mail ─────────────────────────────

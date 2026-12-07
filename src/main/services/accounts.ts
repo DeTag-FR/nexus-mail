@@ -12,6 +12,8 @@ import { resetCalendarCache } from './calendar'
 import { resetTasksCache } from './tasks'
 import { forgetContactsOf } from './contacts'
 import { forgetSpamOf } from './mail/spam'
+import { forgetTriageOf } from './mail/triage'
+import { forgetSemanticOf } from './mail/semantic'
 import { resetKchatSession } from './kchat'
 import { ikRequest } from './infomaniak/api'
 import { IK_MAIL_API } from './infomaniak/endpoints'
@@ -53,6 +55,8 @@ export const accountsHandlers: Partial<Handlers> = {
     removeAccount(id)
     forgetContactsOf(id)
     forgetSpamOf(id)
+    forgetTriageOf(id)
+    forgetSemanticOf(id)
     emit('accounts:changed', {})
     emit('calendar:changed', {})
     emit('contacts:changed', {})

@@ -29,6 +29,9 @@ import type {
   EventRangeQuery,
   FlagChange,
   IkAutoReply,
+  AiAgentRequest,
+  AiAgentResult,
+  AiDiagnostic,
   AiModel,
   AiProduct,
   AiRequest,
@@ -52,6 +55,8 @@ import type {
   SpamCheckRef,
   SpamCheckResult,
   SpamMoved,
+  TriageBadge,
+  SemanticState,
   MessageSummary,
   MessageWindowContext,
   OutgoingAttachment,
@@ -118,6 +123,8 @@ export interface IpcContract {
   'mail:listFolders': (accountId: string) => MailFolder[]
   'mail:listMessages': (query: MailQuery) => MessagePage
   'mail:search': (query: MailSearchQuery) => MessageSummary[]
+  /** Recherche par sens (index local, services/mail/semantic.ts) dans tous les comptes indexés (50 au plus, au-dessus du seuil de proximité) ; drapeaux non connus */
+  'mail:searchMeaning': (query: string) => MessageSummary[]
   'mail:getMessage': (accountId: string, folder: string, uid: number) => MessageDetail
   'mail:setFlags': (accountId: string, folder: string, uids: number[], flags: FlagChange) => void
   'mail:move': (accountId: string, folder: string, uids: number[], target: string) => void
@@ -180,9 +187,25 @@ export interface IpcContract {
   'spam:state': () => Record<string, SpamBadge>
   /** « Ce n'est pas un spam » : le verdict n'est plus montré ; renvoie les verdicts restants */
   'spam:dismiss': (key: string) => Record<string, SpamBadge>
+  /** Tri des mails (services/mail/triage.ts) : verdicts à montrer, par clé `compte|Message-ID|empreinte` (shared/spam.ts) */
+  'triage:state': () => Record<string, TriageBadge>
+  /** Écarte le badge d'un message ; renvoie les verdicts restants */
+  'triage:dismiss': (key: string) => Record<string, TriageBadge>
+  /** Trie maintenant les derniers messages de la Réception d'un compte ; renvoie le nombre de messages mis en file */
+  'triage:run': (accountId: string) => number
+  /** Recherche par sens : état de l'index, indexation immédiate (derniers messages de la Réception), effacement de l'index */
+  'semantic:state': () => SemanticState
+  'semantic:run': () => void
+  'semantic:clear': () => SemanticState
   'ai:products': (accountId?: string) => AiProduct[]
   'ai:models': (settings?: Partial<AiSettings>) => AiModel[]
   'ai:run': (request: AiRequest) => string
+  /** Assistant à outils (Ollama) : cherche lui-même dans les mails, fichiers, discussions, agenda et tâches ; ses écritures ne sont que des PROPOSITIONS */
+  'ai:agent': (request: AiAgentRequest) => AiAgentResult
+  /** Exécute une proposition de l'assistant après confirmation de l'utilisateur (tâche, événement ou brouillon de réponse) ; une seule fois */
+  'ai:agentApply': (proposalId: string) => void
+  /** Réglages › Assistant IA › Diagnostic : appel d'outils, JSON imposé, embeddings, rerank, recherche kDrive (Infomaniak) */
+  'ai:diagnose': () => AiDiagnostic
   /** Assistant : réponse au dernier message de la conversation (avec la discussion jointe éventuelle) */
   'ai:chat': (request: AiChatRequest) => string
 
@@ -276,6 +299,9 @@ export interface IpcEvents {
   'tracking:changed': ReplyTrackState
   /** Verdicts de spam à montrer, recalculés */
   'spam:changed': Record<string, SpamBadge>
+  /** Verdicts de tri à montrer, recalculés */
+  'triage:changed': Record<string, TriageBadge>
+  'semantic:changed': SemanticState
   /** Message déplacé automatiquement dans le spam (réglage « Déplacer automatiquement ») */
   'spam:moved': SpamMoved
 }

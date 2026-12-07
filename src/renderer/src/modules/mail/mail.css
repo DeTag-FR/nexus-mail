@@ -715,6 +715,43 @@
   color: var(--danger);
   background: var(--danger-soft);
 }
+.mail-triage-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  color: var(--text-muted);
+  background: var(--bg-hover);
+}
+button.mail-triage-badge {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+button.mail-triage-badge:hover {
+  filter: brightness(0.94);
+  text-decoration: line-through;
+}
+.mail-triage-badge b {
+  font-weight: 700;
+}
+.mail-triage-badge.action,
+.mail-triage-badge.personal.high {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.mail-triage-badge.high {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.mail-triage-badge.newsletter,
+.mail-triage-badge.notification {
+  color: var(--text-faint);
+}
 .mail-spam-card {
   border-left-color: var(--warning);
   background: var(--bg-hover);

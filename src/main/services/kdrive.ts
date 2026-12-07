@@ -325,6 +325,17 @@ async function userDrives(token: string): Promise<RawDrive[]> {
   return out
 }
 
+/**
+ * Diagnostic IA : la recherche dans le contenu des fichiers (`query_scope=content`) n'est offerte que si le drive a
+ * la capacité `can_use_content_search`. Sonde en lecture seule sur le premier drive ; lève l'erreur du serveur sinon.
+ */
+export async function probeContentSearch(token: string): Promise<{ drive: string }> {
+  const drive = (await userDrives(token))[0]
+  if (!drive) throw new Error(t.kdNoDrive)
+  await ikRequest(token, 'GET', `/3/drive/${drive.id}/files/search?query=test&query_scope=content&limit=5`)
+  return { drive: drive.name }
+}
+
 // ───────────────────────────── Handlers ─────────────────────────────
 
 const q = encodeURIComponent
@@ -363,7 +374,7 @@ export const kdriveHandlers: Partial<Handlers> = {
 
   'kdrive:search': (driveId, query, cursor) => {
     if (query.trim().length < 3) throw new Error(t.kdSearchTooShort)
-    return page(`/3/drive/${driveId}/files/search?query=${q(query.trim())}&depth=unlimited&limit=${PAGE_SIZE}${cursor ? `&cursor=${q(cursor)}` : ''}`)
+    return page(`/3/drive/${driveId}/files/search?query=${q(query.trim())}&depth=unlimited&with=path&limit=${PAGE_SIZE}${cursor ? `&cursor=${q(cursor)}` : ''}`)
   },
 
   'kdrive:download': async (driveId, fileId, name) => {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
+  CheckCheck,
   Archive,
   Download,
   FileText,
@@ -32,6 +33,9 @@ import { openAttachment, saveAttachment, useReader } from './useReader'
 import { TrackCard } from './TrackCard'
 import { SpamCard } from './SpamCard'
 import { useSpam } from './spam'
+import { useTriage, useTriageBadge } from './triage'
+import { t as tTriage } from './i18n-triage'
+import { spamKey } from '@shared/spam'
 import { t as ts } from './i18n-spam'
 import { t as tm } from './i18n'
 import { t } from './i18n-reader'
@@ -290,6 +294,7 @@ function SingleReader() {
   const isJunk = findSpecial(folders[accountId ?? ''], 'junk')?.path === folder
   const aiEnabled = useAiEnabled()
   const checkingSpam = useSpam((s) => !!s.checking[openKey ?? ''])
+  const triage = useTriageBadge(summary)
   useContactIndexLoader()
 
   // Marquer comme lu après un court délai, seulement un message qui était NON LU à l'ouverture et une seule fois :
@@ -362,6 +367,7 @@ function SingleReader() {
           <span className="toolbar-sep" />
           <IconButton icon={seen ? Mail : MailOpen} label={`${seen ? tm.markUnread : tm.markRead} (U)`} onClick={() => actions.setSeen([uid], !seen)} />
           <IconButton icon={Flag} label={`${tm.flag} (S)`} active={flagged} onClick={() => actions.setFlagged([uid], !flagged)} />
+          {triage && summary && <IconButton icon={CheckCheck} label={tTriage.markDone} onClick={() => void useTriage.getState().markDone([spamKey(summary)])} />}
           {aiEnabled && (
             <>
               <span className="toolbar-sep" />

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlarmClock, AppWindow, Archive, BellPlus, Check, Flag, Forward, Hourglass, Mail, MailOpen, Paperclip, Reply, ReplyAll, Search, Star, Trash2, X, FolderInput, Eye, UserPlus, UserPen, Ban } from 'lucide-react'
+import { AlarmClock, AppWindow, Archive, CheckCheck, BellPlus, Check, Flag, Forward, Hourglass, Mail, MailOpen, Paperclip, Reply, ReplyAll, Search, Star, Trash2, X, FolderInput, Eye, UserPlus, UserPen, Ban } from 'lucide-react'
 import type { MailAddress, MailFolder, MessageSummary, ReplyTrackItem } from '@shared/types'
 import { addressLabel, formatListDate } from '@/core/format'
 import { modKey } from '@/core/ipc'
-import { toast, useAccounts, useApp } from '@/core/store'
+import { toast, useAccounts, useApp, useSettings } from '@/core/store'
 import { useDebounced } from '@/core/hooks'
 import { Avatar, EmptyState, IconButton, Segmented, Spinner, useContextMenu, type MenuEntry } from '@/ui'
 import { DRAG_MIME } from './FolderPane'
@@ -16,6 +16,9 @@ import { common } from '@/core/i18n'
 import { REPLY_VIEW, isReplyView, trackingEnabledFor, useTracking, viewItems } from './tracking'
 import { t as tt } from './i18n-tracking'
 import { spamLabel, useSpamBadge } from './spam'
+import { triageKeysOf, triageLabel, triageTitle, useTriage, useTriageBadge } from './triage'
+import { spamKey } from '@shared/spam'
+import { t as tTriage } from './i18n-triage'
 import { blockSender, canBlockSenders, knownContact, quickAddContact, useContactIndexLoader, useKnownContact } from './contactsLookup'
 
 function flattenFolders(list: MailFolder[], out: MailFolder[] = []): MailFolder[] {
@@ -53,6 +56,7 @@ function Row({ conv, selected, showTo, place, track, trackActions, onMouseDown, 
   const unread = conv.unread > 0
   const contact = useKnownContact(people[0]?.address)
   const spam = useSpamBadge(m)
+  const triage = useTriageBadge(m)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: 'nearest' })
@@ -91,6 +95,23 @@ function Row({ conv, selected, showTo, place, track, trackActions, onMouseDown, 
               {spamLabel(spam)}
             </span>
           )}
+          {!spam && triage && (
+            <button
+              type="button"
+              className={`mail-triage-badge ${triage.category} ${triage.priority}`}
+              title={tTriage.markDoneHint(triageTitle(triage))}
+              aria-label={`${triageLabel(triage)} — ${tTriage.markDone}`}
+              onMouseDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                void useTriage.getState().markDone([spamKey(m)])
+              }}
+            >
+              {triage.priority === 'high' && <b aria-label={tTriage.urgent}>!</b>}
+              {triageLabel(triage)}
+            </button>
+          )}
           <div className="mail-row-subject truncate grow">{m.subject}</div>
           {place && <span className="mail-row-place truncate" title={place}>{place}</span>}
           {track && trackReason(track) && (
@@ -116,6 +137,9 @@ export function MessageList() {
   const searchRef = useRef<HTMLInputElement>(null)
   const anchor = useRef<string | undefined>(undefined)
   const [searchFocus, setSearchFocus] = useState(false)
+  const ai = useSettings().ai
+  // Recherche par sens : offerte seulement si elle est activée (Réglages › Assistant IA), avec Ollama
+  const meaning = ai.provider === 'ollama' && !!ai.semantic?.enabled
   const scope = effectiveScope(searchScope)
   const mailAccounts = accounts.filter((a) => a.mail)
 
@@ -158,7 +182,7 @@ export function MessageList() {
   }, [threadingSetting])
   const placeOf = (m: MessageSummary): string => {
     const name = folderIndex.get(`${m.accountId}|${m.folder}`)?.name ?? m.folder
-    if (scope !== 'all' || mailAccounts.length < 2) return name
+    if ((scope !== 'all' && scope !== 'meaning') || mailAccounts.length < 2) return name
     const acc = accounts.find((a) => a.id === m.accountId)
     return `${acc?.name || acc?.mail?.email || m.accountId} › ${name}`
   }
@@ -259,6 +283,11 @@ export function MessageList() {
             ...personEntries(showToFor ? m.to[0] : m.from[0], showToFor ? undefined : [k])
           ] as MenuEntry[])
         : []),
+      ...(() => {
+        // Tri IA : masque le badge des messages sélectionnés (le plus récent de chaque conversation, celui qui le porte)
+        const done = triageKeysOf(uids.map((u) => (u === k ? m : messages.find((x) => mkey(x) === u))).filter((x): x is MessageSummary => !!x))
+        return done.length ? ([{ label: tTriage.markDone, icon: CheckCheck, onClick: () => void useTriage.getState().markDone(done) }] as MenuEntry[]) : []
+      })(),
       c.unread === 0
         ? { label: t.markUnread, icon: Mail, shortcut: 'U', onClick: () => actions.setSeen(uids, false) }
         : { label: t.markRead, icon: MailOpen, shortcut: 'U', onClick: () => actions.setSeen(uids, true) },
@@ -312,7 +341,7 @@ export function MessageList() {
         <input
           ref={searchRef}
           className="input-bare grow"
-          placeholder={scope === 'folder' ? t.searchInFolder(folderInfo?.name) : scope === 'mailbox' ? t.searchInMailbox : t.searchInAll}
+          placeholder={scope === 'folder' ? t.searchInFolder(folderInfo?.name) : scope === 'mailbox' ? t.searchInMailbox : scope === 'meaning' ? t.searchByMeaning : t.searchInAll}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
@@ -333,7 +362,8 @@ export function MessageList() {
             options={[
               { value: 'folder', label: t.scopeFolder },
               { value: 'mailbox', label: t.scopeMailbox },
-              ...(mailAccounts.length > 1 ? [{ value: 'all' as const, label: t.scopeAll }] : [])
+              ...(mailAccounts.length > 1 ? [{ value: 'all' as const, label: t.scopeAll }] : []),
+              ...(meaning ? [{ value: 'meaning' as const, label: t.scopeMeaning }] : [])
             ]}
           />
         </div>
