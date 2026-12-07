@@ -61,6 +61,8 @@ function stepLabel(s: AiAgentStep): string {
   switch (s.tool) {
     case 'search_mail':
       return t.stepMail(q, s.count)
+    case 'search_mail_meaning':
+      return t.stepMeaning(q, s.count)
     case 'read_mail':
       return t.stepRead(s.count)
     case 'search_files':

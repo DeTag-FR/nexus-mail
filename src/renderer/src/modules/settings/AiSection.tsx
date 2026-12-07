@@ -6,6 +6,7 @@ import { t } from './i18n'
 import { t as td } from './i18n-aidiag'
 import { SpamSection } from './SpamSection'
 import { TriageSection } from './TriageSection'
+import { SemanticSection } from './SemanticSection'
 import { useAiSettings } from './useAiSettings'
 import { getLang } from '@/core/i18n'
 
@@ -138,6 +139,8 @@ export function AiSection() {
       )}
 
       <TriageSection />
+
+      <SemanticSection />
 
       <SpamSection />
 

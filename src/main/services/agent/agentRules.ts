@@ -8,7 +8,7 @@
  * n'est pas exécuté : le modèle reçoit un message d'erreur et peut se corriger.
  */
 
-export const TOOL_NAMES = ['search_mail', 'read_mail', 'search_files', 'search_chat', 'list_events', 'list_tasks'] as const
+export const TOOL_NAMES = ['search_mail', 'search_mail_meaning', 'read_mail', 'search_files', 'search_chat', 'list_events', 'list_tasks'] as const
 export type ToolName = (typeof TOOL_NAMES)[number]
 
 /** Outils de proposition : ils décrivent une action, l'utilisateur la confirme (rien n'est écrit avant) */
@@ -24,7 +24,7 @@ export const MAX_CALLS_PER_TURN = 3
 export const MAX_RANGE_DAYS = 62
 
 export type ToolCall =
-  | { tool: 'search_mail' | 'search_files' | 'search_chat'; query: string }
+  | { tool: 'search_mail' | 'search_mail_meaning' | 'search_files' | 'search_chat'; query: string }
   | { tool: 'read_mail'; id: string }
   | { tool: 'list_events'; from: string; to: string }
   | { tool: 'list_tasks' }
@@ -63,6 +63,7 @@ export function parseToolCall(name: unknown, args: unknown): Parsed {
   const a = asObject(args) ?? {}
   switch (name as ToolName) {
     case 'search_mail':
+    case 'search_mail_meaning':
     case 'search_files':
     case 'search_chat': {
       const query = typeof a.query === 'string' ? oneLine(a.query, 200) : ''
@@ -125,6 +126,7 @@ export interface Step {
 export function stepArg(c: ToolCall): string | undefined {
   switch (c.tool) {
     case 'search_mail':
+    case 'search_mail_meaning':
     case 'search_files':
     case 'search_chat':
       return c.query

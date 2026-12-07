@@ -56,6 +56,7 @@ import type {
   SpamCheckResult,
   SpamMoved,
   TriageBadge,
+  SemanticState,
   MessageSummary,
   MessageWindowContext,
   OutgoingAttachment,
@@ -190,6 +191,10 @@ export interface IpcContract {
   'triage:dismiss': (key: string) => Record<string, TriageBadge>
   /** Trie maintenant les derniers messages de la Réception d'un compte ; renvoie le nombre de messages mis en file */
   'triage:run': (accountId: string) => number
+  /** Recherche par sens : état de l'index, indexation immédiate (derniers messages de la Réception), effacement de l'index */
+  'semantic:state': () => SemanticState
+  'semantic:run': () => void
+  'semantic:clear': () => SemanticState
   'ai:products': (accountId?: string) => AiProduct[]
   'ai:models': (settings?: Partial<AiSettings>) => AiModel[]
   'ai:run': (request: AiRequest) => string
@@ -294,6 +299,7 @@ export interface IpcEvents {
   'spam:changed': Record<string, SpamBadge>
   /** Verdicts de tri à montrer, recalculés */
   'triage:changed': Record<string, TriageBadge>
+  'semantic:changed': SemanticState
   /** Message déplacé automatiquement dans le spam (réglage « Déplacer automatiquement ») */
   'spam:moved': SpamMoved
 }

@@ -21,6 +21,7 @@ import { startMailWatcher, stopMailWatcher } from './services/mail/watcher'
 import { startReplyTracking, stopReplyTracking, trackingHandlers } from './services/mail/tracking'
 import { spamHandlers, startSpamDetection, stopSpamDetection } from './services/mail/spam'
 import { startTriage, stopTriage, triageHandlers } from './services/mail/triage'
+import { semanticHandlers, startSemantic } from './services/mail/semantic'
 import { closeAllImap } from './services/mail/imapPool'
 import { buildMenu } from './menu'
 import { getSettings } from './store/settings'
@@ -33,7 +34,7 @@ import { closeAllMessageWindows, devIcon, hardenWebContents, initWindows, loadRe
  * Point d'entrée du processus principal.
  * Pour ajouter un service : créez `services/<nom>.ts` exportant un `Partial<Handlers>` et ajoutez-le ci-dessous.
  */
-registerHandlers(appHandlers, accountsHandlers, mailHandlers, contactsHandlers, calendarHandlers, tasksHandlers, infomaniakHandlers, infomaniakSetupHandlers, aiHandlers, kchatHandlers, swissTransferHandlers, shortenerHandlers, kdriveHandlers, inviteHandlers, updateHandlers, windowHandlers, trackingHandlers, spamHandlers, triageHandlers)
+registerHandlers(appHandlers, accountsHandlers, mailHandlers, contactsHandlers, calendarHandlers, tasksHandlers, infomaniakHandlers, infomaniakSetupHandlers, aiHandlers, kchatHandlers, swissTransferHandlers, shortenerHandlers, kdriveHandlers, inviteHandlers, updateHandlers, windowHandlers, trackingHandlers, spamHandlers, triageHandlers, semanticHandlers)
 
 let mainWindow: BrowserWindow | null = null
 
@@ -157,6 +158,8 @@ app.whenReady().then(async () => {
   startSpamDetection()
   // Tri des mails par l'IA (désactivé par défaut, comme le repérage des spams)
   startTriage()
+  // Recherche par sens dans les mails (désactivée par défaut : aucun texte n'est envoyé tant que le réglage n'est pas activé)
+  startSemantic()
   // macOS : clic sur l'icône du Dock → réafficher la fenêtre masquée
   // (l'événement arrive aussi au lancement : on l'ignore quand Nexus démarre masqué à l'ouverture de session)
   const launchedAt = Date.now()

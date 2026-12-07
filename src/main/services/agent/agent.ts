@@ -7,6 +7,7 @@ import { calendarHandlers } from '../calendar'
 import { kdriveHandlers } from '../kdrive'
 import { searchKchat } from '../kchat'
 import { mailHandlers } from '../mail/mail'
+import { semanticAvailable, searchSemantic } from '../mail/semantic'
 import { htmlToText } from '../mail/tracking'
 import { tasksHandlers } from '../tasks'
 import { clean, ollamaBase } from '../ai'
@@ -76,6 +77,9 @@ function availableTools(): object[] {
   if (accounts.some((a) => a.mail)) {
     out.push(
       def('search_mail', 'Search the user\'s mailbox (all folders). Returns an id, subject, sender and date for each match.', { query: prop('Words to look for: a person, company, topic or order number') }, ['query']),
+      ...(semanticAvailable()
+        ? [def('search_mail_meaning', 'Search the user\'s mailbox BY MEANING, when keywords fail or the question is about a topic ("the mail about the server problem"). Results are ranked by relevance, not by date. Returns an id, subject, sender and date.', { query: prop('A short description of what the mail is about, in a few words') }, ['query'])]
+        : []),
       def('read_mail', 'Read the content of one mail found with search_mail.', { id: prop('An id returned by search_mail, like "m1"') }, ['id'])
     )
   }
@@ -141,6 +145,16 @@ async function searchMail(run: Run, query: string): Promise<{ count: number; dat
     return { id, subject: oneLine(m.subject, 160), from: oneLine(m.from[0]?.name || m.from[0]?.address || '', 80), date: isoDay(m.date) }
   })
   return { count: results.length, data: results.length ? { sortedBy: 'date, newest first', results } : { results, hint: 'No match. Try other keywords (a name, a number, a rare word).' } }
+}
+
+async function searchMailMeaning(run: Run, query: string): Promise<{ count: number; data: unknown }> {
+  const hits = await searchSemantic(query, RESULTS)
+  const results = hits.map((h) => {
+    const id = `m${++run.next}`
+    run.handles.set(id, { accountId: h.accountId, folder: h.folder, uid: h.uid })
+    return { id, subject: oneLine(h.subject, 160), from: oneLine(h.from, 80), date: isoDay(h.date) }
+  })
+  return { count: results.length, data: results.length ? { sortedBy: 'relevance, best match first', results } : { results, hint: 'Nothing close in meaning. Try the keyword search or other words.' } }
 }
 
 async function readMail(run: Run, id: string): Promise<{ count: number; data: unknown }> {
@@ -298,6 +312,8 @@ async function execute(run: Run, c: ToolCall): Promise<{ count: number; data: un
   switch (c.tool) {
     case 'search_mail':
       return searchMail(run, c.query)
+    case 'search_mail_meaning':
+      return searchMailMeaning(run, c.query)
     case 'read_mail':
       return readMail(run, c.id)
     case 'search_files':

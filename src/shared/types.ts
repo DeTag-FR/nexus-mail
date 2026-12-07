@@ -326,6 +326,27 @@ export interface AiSettings {
   spam: SpamSettings
   /** Tri des mails par l'IA (services/mail/triage.ts) */
   triage: TriageSettings
+  /** Recherche par sens dans les mails (services/mail/semantic.ts) */
+  semantic: SemanticSettings
+}
+
+export interface SemanticSettings {
+  /** Désactivé par défaut : aucun texte de mail n'est envoyé au serveur d'embeddings tant qu'il ne l'est pas */
+  enabled: boolean
+  /** Comptes exclus de l'index */
+  excludedAccounts: string[]
+}
+
+/** État de l'index de recherche par sens */
+export interface SemanticState {
+  /** Messages indexés */
+  count: number
+  /** Indexation en cours */
+  indexing: boolean
+  /** Modèle d'embeddings utilisé (absent : pas encore choisi) */
+  model?: string
+  /** Dernière erreur d'indexation (message déjà lisible) */
+  error?: string
 }
 
 export interface TriageSettings {
@@ -422,7 +443,7 @@ export interface AiAgentRequest {
 
 /** Une recherche faite par l'assistant, montrée sous sa réponse */
 export interface AiAgentStep {
-  tool: 'search_mail' | 'read_mail' | 'search_files' | 'search_chat' | 'list_events' | 'list_tasks' | 'propose_task' | 'propose_event' | 'propose_reply'
+  tool: 'search_mail' | 'search_mail_meaning' | 'read_mail' | 'search_files' | 'search_chat' | 'list_events' | 'list_tasks' | 'propose_task' | 'propose_event' | 'propose_reply'
   /** Requête, identifiant ou plage de dates */
   arg?: string
   count: number
