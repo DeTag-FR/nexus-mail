@@ -25,7 +25,8 @@ export const t = defineMessages({
     privacy:
       'L’expéditeur, l’objet et le début (1 500 caractères au plus) des messages sont envoyés au fournisseur d’IA choisi. ' +
       'Tous les messages reçus sont envoyés, sauf les vôtres. Le résumé d’une ligne est conservé en local, sur ce poste.',
-    dismiss: 'Masquer ce badge'
+    markDone: 'Marquer comme traité',
+    markDoneHint: (title?: string) => (title ? `${title} — cliquer pour marquer comme traité` : 'Cliquer pour marquer comme traité')
   },
   de: {
     action: 'Zu erledigen',
@@ -50,7 +51,8 @@ export const t = defineMessages({
     privacy:
       'Absender, Betreff und Anfang (höchstens 1 500 Zeichen) der Nachrichten gehen an den gewählten KI-Anbieter. ' +
       'Alle empfangenen Nachrichten werden gesendet, ausser Ihren eigenen. Die einzeilige Zusammenfassung bleibt lokal auf diesem Computer.',
-    dismiss: 'Dieses Badge ausblenden'
+    markDone: 'Als erledigt markieren',
+    markDoneHint: (title?: string) => (title ? `${title} – klicken, um als erledigt zu markieren` : 'Klicken, um als erledigt zu markieren')
   },
   it: {
     action: 'Da fare',
@@ -75,7 +77,8 @@ export const t = defineMessages({
     privacy:
       'Mittente, oggetto e inizio (al massimo 1 500 caratteri) dei messaggi vengono inviati al fornitore di IA scelto. ' +
       'Tutti i messaggi ricevuti vengono inviati, tranne i tuoi. Il riassunto di una riga resta in locale su questo computer.',
-    dismiss: 'Nascondi questo badge'
+    markDone: 'Segna come gestito',
+    markDoneHint: (title?: string) => (title ? `${title} — clicca per segnarlo come gestito` : 'Clicca per segnarlo come gestito')
   },
   en: {
     action: 'To do',
@@ -100,6 +103,7 @@ export const t = defineMessages({
     privacy:
       'The sender, subject and beginning (1,500 characters at most) of messages are sent to the chosen AI provider. ' +
       'All received messages are sent, except your own. The one-line summary is kept locally on this computer.',
-    dismiss: 'Hide this badge'
+    markDone: 'Mark as dealt with',
+    markDoneHint: (title?: string) => (title ? `${title} — click to mark as dealt with` : 'Click to mark as dealt with')
   }
 })

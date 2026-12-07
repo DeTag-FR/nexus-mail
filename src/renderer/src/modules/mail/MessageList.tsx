@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlarmClock, AppWindow, Archive, BellPlus, Check, Flag, Forward, Hourglass, Mail, MailOpen, Paperclip, Reply, ReplyAll, Search, Star, Trash2, X, FolderInput, Eye, UserPlus, UserPen, Ban } from 'lucide-react'
+import { AlarmClock, AppWindow, Archive, CheckCheck, BellPlus, Check, Flag, Forward, Hourglass, Mail, MailOpen, Paperclip, Reply, ReplyAll, Search, Star, Trash2, X, FolderInput, Eye, UserPlus, UserPen, Ban } from 'lucide-react'
 import type { MailAddress, MailFolder, MessageSummary, ReplyTrackItem } from '@shared/types'
 import { addressLabel, formatListDate } from '@/core/format'
 import { modKey } from '@/core/ipc'
@@ -16,7 +16,8 @@ import { common } from '@/core/i18n'
 import { REPLY_VIEW, isReplyView, trackingEnabledFor, useTracking, viewItems } from './tracking'
 import { t as tt } from './i18n-tracking'
 import { spamLabel, useSpamBadge } from './spam'
-import { triageLabel, triageTitle, useTriageBadge } from './triage'
+import { triageKeysOf, triageLabel, triageTitle, useTriage, useTriageBadge } from './triage'
+import { spamKey } from '@shared/spam'
 import { t as tTriage } from './i18n-triage'
 import { blockSender, canBlockSenders, knownContact, quickAddContact, useContactIndexLoader, useKnownContact } from './contactsLookup'
 
@@ -95,10 +96,21 @@ function Row({ conv, selected, showTo, place, track, trackActions, onMouseDown, 
             </span>
           )}
           {!spam && triage && (
-            <span className={`mail-triage-badge ${triage.category} ${triage.priority}`} title={triageTitle(triage)}>
+            <button
+              type="button"
+              className={`mail-triage-badge ${triage.category} ${triage.priority}`}
+              title={tTriage.markDoneHint(triageTitle(triage))}
+              aria-label={`${triageLabel(triage)} — ${tTriage.markDone}`}
+              onMouseDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                void useTriage.getState().markDone([spamKey(m)])
+              }}
+            >
               {triage.priority === 'high' && <b aria-label={tTriage.urgent}>!</b>}
               {triageLabel(triage)}
-            </span>
+            </button>
           )}
           <div className="mail-row-subject truncate grow">{m.subject}</div>
           {place && <span className="mail-row-place truncate" title={place}>{place}</span>}
@@ -271,6 +283,11 @@ export function MessageList() {
             ...personEntries(showToFor ? m.to[0] : m.from[0], showToFor ? undefined : [k])
           ] as MenuEntry[])
         : []),
+      ...(() => {
+        // Tri IA : masque le badge des messages sélectionnés (le plus récent de chaque conversation, celui qui le porte)
+        const done = triageKeysOf(uids.map((u) => (u === k ? m : messages.find((x) => mkey(x) === u))).filter((x): x is MessageSummary => !!x))
+        return done.length ? ([{ label: tTriage.markDone, icon: CheckCheck, onClick: () => void useTriage.getState().markDone(done) }] as MenuEntry[]) : []
+      })(),
       c.unread === 0
         ? { label: t.markUnread, icon: Mail, shortcut: 'U', onClick: () => actions.setSeen(uids, false) }
         : { label: t.markRead, icon: MailOpen, shortcut: 'U', onClick: () => actions.setSeen(uids, true) },

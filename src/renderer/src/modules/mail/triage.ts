@@ -15,9 +15,11 @@ interface TriageStore {
   set: (badges: Record<string, TriageBadge>) => void
   load: () => Promise<void>
   dismiss: (key: string) => Promise<void>
+  /** « Marquer comme traité » : masque le badge de ces messages (clés `spamKey`), une par une */
+  markDone: (keys: string[]) => Promise<void>
 }
 
-export const useTriage = create<TriageStore>((set) => ({
+export const useTriage = create<TriageStore>((set, get) => ({
   badges: {},
   set: (badges) => set({ badges }),
   load: async () => {
@@ -33,16 +35,25 @@ export const useTriage = create<TriageStore>((set) => ({
     } catch (e) {
       toast.error(e)
     }
+  },
+  markDone: async (keys) => {
+    for (const key of keys) if (get().badges[key]) await get().dismiss(key)
   }
 }))
 
-type Keyed = Parameters<typeof spamKey>[0]
+type Keyed = Parameters<typeof spamKey>[0] & { answered?: boolean }
 
-/** Badge d'un message ; aucun si la fonction est coupée ou le compte exclu */
+/** Badge d'un message ; aucun si la fonction est coupée, le compte exclu, ou le message déjà répondu (répondu = traité) */
 export function useTriageBadge(m: Keyed | undefined): TriageBadge | undefined {
   const badge = useTriage((s) => (m ? s.badges[spamKey(m)] : undefined))
   const on = useApp((s) => !!m && !!s.settings?.ai.triage.enabled && !s.settings.ai.triage.excludedAccounts.includes(m.accountId))
-  return m && badge && on ? badge : undefined
+  return m && badge && on && !m.answered ? badge : undefined
+}
+
+/** Clés des messages qui portent un badge visible (pour « Marquer comme traité » sur une sélection) */
+export function triageKeysOf(messages: Keyed[]): string[] {
+  const { badges } = useTriage.getState()
+  return messages.filter((m) => !m.answered && badges[spamKey(m)]).map((m) => spamKey(m))
 }
 
 export const triageLabel = (b: TriageBadge): string => t[b.category]
